@@ -581,41 +581,38 @@ def procesar_venta_pro():
 
     cliente_id = data.get('cliente_id')
     items = data.get('items')
-    destino = data.get('destino') 
+    destino = data.get('destino')
     pago_info = data.get('pago', {})
 
-    # Tomamos el total calculado por el frontend (ya incluye intereses si los hubo)
-    total_operacion = float(pago_info.get('total_final', 0))
+    # Tomamos el total neto de la operación (sin recargos financieros de tarjeta para Cta. Cte. ni Caja)
+    total_operacion = float(pago_info.get('monto_neto') or pago_info.get('total_final', 0) or 0)
 
     # =========================================================================
-    # NUEVO: EXTRAER DESCUENTO, RECARGO, IVA Y PLAZO DE PAGO
-    # Soporta tanto si vienen en la raíz de data como dentro de pago_info
+    # EXTRAER DESCUENTO, RECARGO, IVA Y PLAZO DE PAGO
     # =========================================================================
     descuento_val = float(
-        data.get('descuento_global') or 
-        data.get('descuento_porcentaje') or 
+        data.get('descuento_global') or
+        data.get('descuento_porcentaje') or
         pago_info.get('descuento_porcentaje', 0.0) or 0.0
     )
     recargo_val = float(
-        data.get('recargo_global') or 
-        data.get('recargo_porcentaje') or 
-        pago_info.get('recargo_porcentaje') or 
+        data.get('recargo_global') or
+        data.get('recargo_porcentaje') or
+        pago_info.get('recargo_porcentaje') or
         pago_info.get('interes', 0.0) or 0.0
     )
     iva_val = float(
-        data.get('iva_porcentaje') or 
+        data.get('iva_porcentaje') or
         pago_info.get('iva_porcentaje', 21.0) or 21.0
     )
     plazo_val = int(
-        data.get('plazo_pago') or 
+        data.get('plazo_pago') or
         pago_info.get('plazo_pago', 0) or 0
     )
-    
+
     try:
         # --- CASO A: PRESUPUESTO (No toca Stock ni Caja) ---
-        # --- CASO A: PRESUPUESTO (No toca Stock ni Caja) ---
         if destino == 'PRESUPUESTO':
-            # Capturamos el ID si estamos en modo edición
             presupuesto_id = data.get('presupuesto_id') or data.get('presupuesto_id_origen')
             preso_existente = Presupuesto.query.get(presupuesto_id) if presupuesto_id else None
 
@@ -624,13 +621,12 @@ def procesar_venta_pro():
                 preso_actual = preso_existente
                 preso_actual.total = total_operacion
                 preso_actual.cliente_id = cliente_id
-                
-                # Vaciamos los detalles viejos para cargar los nuevos
+
                 for d_viejo in preso_actual.detalles:
                     db.session.delete(d_viejo)
                 db.session.flush()
             else:
-                # 2. MODO NUEVO: CREAMOS PRESUPUESTO DE CERO (Sin argumentos extras que rompan SQLite)
+                # 2. MODO NUEVO: CREAMOS PRESUPUESTO DE CERO
                 preso_actual = Presupuesto(
                     total=total_operacion,
                     cliente_id=cliente_id,
@@ -641,13 +637,12 @@ def procesar_venta_pro():
                 db.session.add(preso_actual)
                 db.session.flush()
 
-            # Guardamos los ítems en DetallePresupuesto con precio_pactado
             for item in items:
                 item_id = str(item['id'])
                 es_man = item_id.startswith(('MAN_', 'manual_')) or not item_id.isdigit()
                 id_repuesto = None if es_man else int(item_id)
                 nombre_item = str(item.get('nombre', 'ÍTEM SIN NOMBRE')).upper()
-                
+
                 detalle_p = DetallePresupuesto(
                     presupuesto_id=preso_actual.id,
                     repuesto_id=id_repuesto,
@@ -656,7 +651,7 @@ def procesar_venta_pro():
                     precio_pactado=float(item['precio'])
                 )
                 db.session.add(detalle_p)
-            
+
             db.session.commit()
             return jsonify({
                 "status": "ok",
@@ -664,13 +659,28 @@ def procesar_venta_pro():
                 "presupuesto_id": preso_actual.id,
                 "redireccion": url_for('inventory.imprimir_remito', venta_id=preso_actual.id) if hasattr('inventory', 'imprimir_remito') else f"/ventas/imprimir/{preso_actual.id}"
             })
-            
-            
+
         # --- CASO B: VENTA REAL (Remito/Factura/Interno) ---
         else:
             metodo_pago = pago_info.get('medio', 'EFECTIVO')
             if destino == 'CTA_CTE':
                 metodo_pago = 'CTA_CTE'
+
+            metodo_upper = (metodo_pago or '').upper()
+            es_tarjeta_credito = (
+                'CREDITO' in metodo_upper
+                or 'CRÉDITO' in metodo_upper
+                or metodo_upper == 'TARJETA'
+            )
+            try:
+                cuotas_pago = int(pago_info.get('cuotas', 1) or 1)
+            except (TypeError, ValueError):
+                cuotas_pago = 1
+            if cuotas_pago < 1:
+                cuotas_pago = 1
+
+            # Si el pago es con tarjeta de crédito, el recargo del Posnet NO entra en Venta/CtaCte/Caja
+            recargo_venta = 0.0 if es_tarjeta_credito else recargo_val
 
             estado_fiscal = 'FACTURADO' if destino == 'FACTURA' else 'PENDIENTE'
             if destino == 'INTERNO':
@@ -678,7 +688,7 @@ def procesar_venta_pro():
 
             tipo_comp = 'FACTURA' if destino == 'FACTURA' else ('REMITO' if destino != 'INTERNO' else 'INTERNO')
 
-            # 1. Crear la Venta base (guardando descuento_global, recargo_global, iva y plazo)
+            # 1. Crear la Venta base
             nueva_venta = Venta(
                 total=total_operacion,
                 cliente_id=cliente_id,
@@ -687,14 +697,13 @@ def procesar_venta_pro():
                 tipo_comprobante=tipo_comp,
                 metodo_pago=metodo_pago,
                 estado_arca=estado_fiscal,
-                # 👇 Campos clave para la impresión:
                 descuento_global=descuento_val,
-                recargo_global=recargo_val,
+                recargo_global=recargo_venta,
                 iva_porcentaje=iva_val,
                 plazo_pago=plazo_val
             )
             db.session.add(nueva_venta)
-            db.session.flush() 
+            db.session.flush()
 
             # 2. Procesar cada ítem (Stock y Detalles)
             for item in items:
@@ -704,11 +713,11 @@ def procesar_venta_pro():
                 detalle = DetalleVenta(
                     venta_id=nueva_venta.id,
                     repuesto_id=id_repuesto,
-                    nombre_item=item.get('nombre', 'Sin nombre'), 
+                    nombre_item=item.get('nombre', 'Sin nombre'),
                     cantidad=int(item['cantidad']),
                     precio_unitario=float(item['precio'])
                 )
-                
+
                 if not es_manual:
                     rep = Repuesto.query.get(id_repuesto)
                     if rep:
@@ -716,20 +725,19 @@ def procesar_venta_pro():
 
                 db.session.add(detalle)
 
-            # 3. Registrar detalle financiero del pago
+            # 3. Registrar detalle financiero del pago (sin sumar recargo de tarjeta al monto neto)
             pago_det = PagoVenta(
                 venta_id=nueva_venta.id,
                 metodo=metodo_pago,
                 monto=total_operacion,
                 banco=pago_info.get('referencia'),
-                cuotas=int(pago_info.get('cuotas', 1)),
-                interes=float(pago_info.get('interes', 0))
+                cuotas=cuotas_pago,
+                interes=0.0 if es_tarjeta_credito else float(pago_info.get('interes', 0) or 0)
             )
             db.session.add(pago_det)
 
-            # --- 4. LÓGICA DE TESORERÍA (NUEVO PUNTO 3) ---
+            # --- 4. LÓGICA DE TESORERÍA ---
             if metodo_pago == 'CTA_CTE':
-                # Si es fía, va a la cuenta del cliente
                 mov_ctacte = MovimientoCtaCte(
                     cliente_id=cliente_id,
                     venta_id=nueva_venta.id,
@@ -740,26 +748,31 @@ def procesar_venta_pro():
                 )
                 db.session.add(mov_ctacte)
             else:
-                # Si es pago real, buscamos el "recipiente" de dinero
-                if metodo_pago in ['EFECTIVO', 'CHEQUE_FISICO']:
-                    # Va a la caja física de la sucursal actual
-                    caja_destino = Caja.query.filter_by(sucursal_id=current_user.sucursal_id, tipo='FISICA').first()
-                else:
-                    # Bancos, tarjetas, transferencias van a la cuenta virtual
-                    caja_destino = Caja.query.filter_by(tipo='VIRTUAL').first()
+                caja_id_sel = pago_info.get('caja_id')
+                caja_destino = obtener_caja_autorizada_pos(caja_id_sel) if caja_id_sel else None
+
+                if not caja_destino:
+                    if metodo_upper in ['EFECTIVO', 'CHEQUE_FISICO', 'CHEQUE']:
+                        cajas_disp = obtener_cajas_sucursal_pos(tipo='FISICA', solo_activas=True)
+                    else:
+                        cajas_disp = obtener_cajas_sucursal_pos(tipo='VIRTUAL', solo_activas=True)
+                    caja_destino = cajas_disp[0] if cajas_disp else None
 
                 if caja_destino:
+                    metodo_detalle_mov = (
+                        f"{metodo_pago} ({cuotas_pago} cuota{'s' if cuotas_pago != 1 else ''})"
+                        if es_tarjeta_credito else metodo_pago
+                    )
                     mov_fina = MovimientoFinanciero(
                         caja_id=caja_destino.id,
-                        monto=total_operacion,
+                        monto=total_operacion,  # Capital neto, sin recargo de tarjeta
                         tipo='INGRESO',
                         motivo=f"Venta {nueva_venta.tipo_comprobante} #{nueva_venta.id}",
-                        metodo_detalle=metodo_pago,
+                        metodo_detalle=metodo_detalle_mov,
                         usuario_id=current_user.id,
                         venta_id=nueva_venta.id
                     )
-                    # Actualizamos saldo de la caja inmediatamente
-                    caja_destino.saldo_actual += total_operacion
+                    caja_destino.saldo_actual = (caja_destino.saldo_actual or 0.0) + total_operacion
                     db.session.add(mov_fina)
 
             db.session.commit()
@@ -771,6 +784,7 @@ def procesar_venta_pro():
         return jsonify({"status": "error", "message": "Fallo interno: " + str(e)}), 500
     
     
+       
     
 # Función para generar el código correlativo
 # --- FUNCIÓN AUXILIAR PARA EL SKU CORRELATIVO ---
@@ -870,21 +884,46 @@ def convertir_a_remito(id):
     
 
 #IMPRESION DE REMITO Y COMPROBANTE INTERNO    
+#@inventory_bp.route('/venta/imprimir/<int:id>/<string:tipo>')
+#@login_required
+#def imprimir_comprobante(id, tipo):
+#    if tipo == 'remito':
+        # Buscamos en la tabla de Ventas
+#        comprobante = Venta.query.get_or_404(id)
+#        return render_template('print/remito.html', venta=comprobante)
+#    
+#    elif tipo == 'recibo' or tipo == 'interno':
+#        # Buscamos en la tabla de Movimientos (Cobranzas)
+#        movimiento = MovimientoCtaCte.query.get_or_404(id)
+#        return render_template('print/recibo.html', m=movimiento)
+#    
+#    return "Tipo de comprobante no válido", 400
+#IMPRESION DE REMITO Y COMPROBANTE INTERNO    
 @inventory_bp.route('/venta/imprimir/<int:id>/<string:tipo>')
 @login_required
 def imprimir_comprobante(id, tipo):
     if tipo == 'remito':
-        # Buscamos en la tabla de Ventas
+        # Buscamos en la tabla de Ventas junto con el detalle de pagos, cheques y cta cte
         comprobante = Venta.query.get_or_404(id)
-        return render_template('print/remito.html', venta=comprobante)
-    
+        pagos_venta = PagoVenta.query.filter_by(venta_id=comprobante.id).all()
+        movimientos_pago = MovimientoFinanciero.query.filter_by(venta_id=comprobante.id).all()
+        cheques_venta = Cheque.query.filter_by(venta_id=comprobante.id).all()
+        cta_cte_venta = MovimientoCtaCte.query.filter_by(venta_id=comprobante.id, tipo='DEUDA').all()
+        return render_template(
+            'print/remito.html',
+            venta=comprobante,
+            pagos_venta=pagos_venta,
+            movimientos_pago=movimientos_pago,
+            cheques_venta=cheques_venta,
+            cta_cte_venta=cta_cte_venta
+        )
+
     elif tipo == 'recibo' or tipo == 'interno':
         # Buscamos en la tabla de Movimientos (Cobranzas)
         movimiento = MovimientoCtaCte.query.get_or_404(id)
         return render_template('print/recibo.html', m=movimiento)
-    
-    return "Tipo de comprobante no válido", 400
-    
+
+    return "Tipo de comprobante no válido", 400    
 # --- SECCIÓN DE REPORTES ---
 
 @inventory_bp.route('/repuesto/eliminar/<int:id>')
@@ -992,160 +1031,255 @@ def procesar_venta_avanzada():
     items = data.get('items', [])
     pagos = data.get('pagos', [])
     tipo_comp = data.get('tipo_comprobante', 'REMITO')
-    
+
     # Captura de porcentajes y plazo con compatibilidad de claves
     iva_p = float(data.get('iva_porcentaje', 21.0) if data.get('iva_porcentaje') is not None else 21.0)
-    plazo = int(data.get('plazo_pago') or 0)
+    plazo_raw = int(data.get('plazo_pago') or 0)
+    tiene_cta_cte = any(p and (p.get('medio') or '').strip().upper() == 'CTA_CTE' for p in pagos)
+    plazo = plazo_raw if tiene_cta_cte else 0
+
     recargo_p = float(data.get('recargo_porcentaje') or data.get('recargo_global') or data.get('recargo') or 0.0)
     descuento_p = float(data.get('descuento_porcentaje') or data.get('descuento_global') or data.get('descuento') or 0.0)
 
     # Identificamos la sucursal del vendedor actual
     sucursal_vendedor = current_user.sucursal_id
 
-    # 1. Cálculo del Total con Ajustes e IVA
+    # 1. Cálculo del Total con Ajustes e IVA (sin recargo financiero de tarjeta de crédito)
     subtotal_items = sum(float(item['precio']) * int(item['cantidad']) for item in items)
-    
+
     neto_con_ajustes = subtotal_items * (1 + (recargo_p / 100))
     neto_con_ajustes = neto_con_ajustes * (1 - (descuento_p / 100))
-    
-    total_con_iva = neto_con_ajustes * (1 + (iva_p / 100))
+
+    total_con_iva = neto_con_iva = neto_con_ajustes * (1 + (iva_p / 100))
     total_venta = round(total_con_iva, 2)
-    
+
     try:
         # 2. Crear el objeto Venta vinculado a la sucursal del vendedor
-        # ¡IMPORTANTE!: Se agregan descuento_global y recargo_global para que figuren en la impresión
         nueva_v = Venta(
             total=total_venta,
             cliente_id=cliente_id,
             usuario_id=current_user.id,
-            sucursal_id=sucursal_vendedor,  # Se asigna la sucursal del vendedor
+            sucursal_id=sucursal_vendedor,
             tipo_comprobante=tipo_comp,
             estado_arca='FACTURADO' if tipo_comp == 'FACTURA' else 'PENDIENTE',
-            iva_porcentaje=iva_p, 
+            iva_porcentaje=iva_p,
             plazo_pago=plazo,
             descuento_global=descuento_p,
             recargo_global=recargo_p
         )
         db.session.add(nueva_v)
-        db.session.flush() 
+        db.session.flush()
 
         # 3. Procesar los Ítems del Carrito (Lógica de SKU Local y soporte manual)
         for item in items:
             item_id = str(item['id'])
-            # Es manual si empieza con 'MAN_', 'manual_' o si NO son solo dígitos
             es_man = item_id.startswith(('MAN_', 'manual_')) or not item_id.isdigit()
-            
+
             id_rep_final = None
             if not es_man:
-                # El ítem viene con un ID numérico de la base de datos
                 rep_seleccionado = Repuesto.query.get(int(item_id))
-                
+
                 if rep_seleccionado:
-                    # BUSCAMOS EL MISMO SKU PERO EN LA SUCURSAL DEL VENDEDOR
                     rep_local = Repuesto.query.filter_by(
-                        sku=rep_seleccionado.sku, 
+                        sku=rep_seleccionado.sku,
                         sucursal_id=sucursal_vendedor
                     ).first()
 
                     if not rep_local:
                         raise Exception(f"El producto con SKU {rep_seleccionado.sku} no existe cargado en esta sucursal.")
 
-                    # Verificamos stock en el registro LOCAL
                     if rep_local.stock < int(item['cantidad']):
                         raise Exception(f"Stock insuficiente en esta sucursal para {rep_local.nombre} (Disponibilidad: {rep_local.stock})")
-                    
-                    # Descontamos del registro de la sucursal del vendedor
+
                     rep_local.stock -= int(item['cantidad'])
                     id_rep_final = rep_local.id
 
             nombre_item = str(item.get('nombre', 'ÍTEM')).upper()
 
             db.session.add(DetalleVenta(
-                venta_id=nueva_v.id, 
+                venta_id=nueva_v.id,
                 repuesto_id=id_rep_final,
                 nombre_item=nombre_item,
-                cantidad=int(item['cantidad']), 
-                precio_unitario=float(item['precio']) 
+                cantidad=int(item['cantidad']),
+                precio_unitario=float(item['precio'])
             ))
 
         # 4. Procesar la Bolsa de Pagos
         total_abonado_real = 0.0
+        metodos_resumen = []
+
         if pagos:
             for p in pagos:
                 if p is None:
                     continue
-                
-                monto_p = float(p.get('monto', 0))
-                medio = p.get('medio')
+
+                monto_p = float(p.get('monto', 0) or 0)
+                if monto_p <= 0:
+                    continue
+
+                medio = (p.get('medio') or '').strip()
+                medio_upper = medio.upper()
                 caja_id_manual = p.get('caja_id')
 
-                if medio == 'CTA_CTE':
+                if medio_upper == 'CTA_CTE':
                     desc_cta = f"Venta {tipo_comp} #{nueva_v.id}"
+                    detalle_cta = f"Plazo {plazo} días" if plazo > 0 else "Cuenta Corriente"
                     if plazo > 0:
                         fecha_venc = (get_argentina_time() + timedelta(days=plazo)).strftime('%d/%m/%Y')
                         desc_cta += f" - VENCE: {fecha_venc}"
-                    
+                        detalle_cta += f" (Vto: {fecha_venc})"
+
                     db.session.add(MovimientoCtaCte(
-                        cliente_id=cliente_id, 
-                        venta_id=nueva_v.id, 
+                        cliente_id=cliente_id,
+                        venta_id=nueva_v.id,
                         monto=monto_p,
-                        tipo='DEUDA', 
-                        sucursal_id=sucursal_vendedor,  # Deuda vinculada a la sucursal local
+                        tipo='DEUDA',
+                        sucursal_id=sucursal_vendedor,
                         descripcion=desc_cta
                     ))
+
+                    db.session.add(PagoVenta(
+                        venta_id=nueva_v.id,
+                        metodo='CTA_CTE',
+                        monto=monto_p,
+                        banco=detalle_cta,
+                        cuotas=1,
+                        interes=0.0
+                    ))
+                    metodos_resumen.append('CUENTA CORRIENTE')
                 else:
-                    total_abonado_real += monto_p
-                    
+                    # Si es tarjeta de crédito, el recargo del Posnet NO impacta Caja ni MovimientoFinanciero,
+                    # solo se guarda el % en PagoVenta.interes para calcular el valor real abonado en el remito.
+                    es_tarjeta_credito = (
+                        'CREDITO' in medio_upper
+                        or 'CRÉDITO' in medio_upper
+                        or medio_upper == 'TARJETA'
+                    )
+                    datos_tarjeta = p.get('tarjeta_data', {}) or {}
+                    cuotas_raw = p.get('cuotas') if p.get('cuotas') is not None else datos_tarjeta.get('cuotas', 1)
+                    try:
+                        cuotas = int(cuotas_raw or 1)
+                    except (TypeError, ValueError):
+                        cuotas = 1
+                    if cuotas < 1:
+                        cuotas = 1
+
+                    recargo_raw = (
+                        p.get('recargo')
+                        if p.get('recargo') is not None else (
+                            p.get('recargo_tarjeta')
+                            if p.get('recargo_tarjeta') is not None else (
+                                p.get('recargo_porcentaje')
+                                if p.get('recargo_porcentaje') is not None else (
+                                    p.get('interes')
+                                    if p.get('interes') is not None else (
+                                        datos_tarjeta.get('recargo')
+                                        if datos_tarjeta.get('recargo') is not None else datos_tarjeta.get('interes', 0.0)
+                                    )
+                                )
+                            )
+                        )
+                    )
+                    try:
+                        recargo_tarjeta_pct = max(0.0, float(recargo_raw or 0.0))
+                    except (TypeError, ValueError):
+                        recargo_tarjeta_pct = 0.0
+
+                    etiqueta_medio = (
+                        f"TARJETA DE CREDITO ({cuotas} cuota{'s' if cuotas != 1 else ''})"
+                        if es_tarjeta_credito else medio
+                    )
+
+                    # La Caja y el MovimientoFinanciero reciben estrictamente monto_p (sin recargo)
+                    total_abonado_real = round(total_abonado_real + monto_p, 2)
+
                     if caja_id_manual:
-                        caja_destino = Caja.query.get(caja_id_manual)
-                        
-                        if caja_destino:
-                            caja_destino.saldo_actual += monto_p
-                            db.session.add(MovimientoFinanciero(
-                                caja_id=caja_destino.id, 
-                                monto=monto_p, 
-                                tipo='INGRESO',
-                                motivo=f"Venta #{nueva_v.id} ({medio})", 
-                                metodo_detalle=medio,
-                                usuario_id=current_user.id, 
-                                venta_id=nueva_v.id
-                            ))
+                        caja_destino = obtener_caja_autorizada_pos(caja_id_manual)
+                        if not caja_destino:
+                            raise Exception(f"La caja o cuenta seleccionada para {medio} está inactiva o no pertenece a su sucursal.")
+
+                        caja_destino.saldo_actual = (caja_destino.saldo_actual or 0.0) + monto_p
+                        db.session.add(MovimientoFinanciero(
+                            caja_id=caja_destino.id,
+                            monto=monto_p,
+                            tipo='INGRESO',
+                            motivo=f"Venta #{nueva_v.id} ({etiqueta_medio})",
+                            metodo_detalle=etiqueta_medio,
+                            usuario_id=current_user.id,
+                            venta_id=nueva_v.id
+                        ))
                     else:
                         raise Exception(f"No se seleccionó una caja de destino para el pago con {medio}")
 
-                    if medio == 'CHEQUE':
-                        d = p.get('cheque_data')
-                        if d:
-                            db.session.add(Cheque(
-                                banco=d.get('banco', 'S/D').upper(), 
-                                numero=d.get('numero', '0'), 
-                                emisor=d.get('emisor', 'S/D').upper(),
-                                monto=monto_p,
-                                fecha_vencimiento=datetime.strptime(d.get('vencimiento'), '%Y-%m-%d').date() if d.get('vencimiento') else get_argentina_time().date(),
-                                tipo='FISICO', 
-                                cliente_id=cliente_id, 
-                                venta_id=nueva_v.id, 
-                                estado='EN_CARTERA'
-                            ))
+                    detalle_pago_venta = caja_destino.nombre
+                    if es_tarjeta_credito:
+                        detalle_pago_venta = caja_destino.nombre
+                        metodos_resumen.append(f"TARJETA DE CRÉDITO ({cuotas} cuota{'s' if cuotas != 1 else ''})")
+                    elif 'CHEQUE' in medio_upper:
+                        d = p.get('cheque_data') or {}
+                        banco_ch = (d.get('banco') or 'S/D').strip().upper()
+                        nro_ch = str(d.get('numero') or '0').strip()
+                        emisor_ch = (d.get('emisor') or 'S/D').strip().upper()
+                        venc_ch = d.get('vencimiento') or ''
+                        tipo_ch = d.get('tipo') or 'FISICO'
+
+                        ch_kwargs = {
+                            'banco': banco_ch,
+                            'numero': nro_ch,
+                            'emisor': emisor_ch,
+                            'monto': monto_p,
+                            'fecha_vencimiento': datetime.strptime(venc_ch, '%Y-%m-%d').date() if venc_ch else get_argentina_time().date(),
+                            'tipo': tipo_ch,
+                            'cliente_id': cliente_id,
+                            'venta_id': nueva_v.id,
+                            'estado': 'EN_CARTERA'
+                        }
+                        if hasattr(Cheque, 'sucursal_id'):
+                            ch_kwargs['sucursal_id'] = sucursal_vendedor or caja_destino.sucursal_id
+                        if hasattr(Cheque, 'caja_id'):
+                            ch_kwargs['caja_id'] = caja_destino.id
+                        db.session.add(Cheque(**ch_kwargs))
+
+                        detalle_pago_venta = f"{banco_ch} N°{nro_ch}"
+                        if venc_ch:
+                            detalle_pago_venta += f" (Vto: {venc_ch})"
+                        detalle_pago_venta += f" - {caja_destino.nombre}"
+                        metodos_resumen.append('CHEQUE')
+                    else:
+                        metodos_resumen.append(medio.replace('_', ' '))
+
+                    db.session.add(PagoVenta(
+                        venta_id=nueva_v.id,
+                        metodo=medio,
+                        monto=monto_p,
+                        banco=detalle_pago_venta,
+                        cuotas=cuotas if es_tarjeta_credito else 1,
+                        interes=round(recargo_tarjeta_pct, 2) if es_tarjeta_credito else 0.0
+                    ))
+
+        # Guardamos resumen legible de la forma de pago en la Venta
+        if metodos_resumen:
+            metodos_unicos = list(dict.fromkeys(metodos_resumen))
+            nueva_v.metodo_pago = " + ".join(metodos_unicos)[:100]
 
         # 5. Finalizar Venta
         nueva_v.total_pagado = total_abonado_real
-        nueva_v.esta_pagada = (total_abonado_real >= (total_venta - 0.05)) 
-        
+        nueva_v.esta_pagada = (total_abonado_real >= (total_venta - 0.05))
+
         # Si la venta provino de un presupuesto, lo marcamos como CONVERTIDO
         if presupuesto_id:
             preso_original = Presupuesto.query.get(presupuesto_id)
             if preso_original:
                 preso_original.estado = 'CONVERTIDO'
-        
+
         db.session.commit()
         return jsonify({"status": "ok", "venta_id": nueva_v.id})
 
     except Exception as e:
         db.session.rollback()
         return jsonify({"status": "error", "message": str(e)}), 500
-       
     
+     
     
 @inventory_bp.route('/api/buscar-stock-pos')
 @login_required

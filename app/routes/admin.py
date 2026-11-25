@@ -1285,72 +1285,114 @@ def pago_compuesto_proveedor(id):
 @roles_required('admin', 'superadmin', 'vendedor')
 def registrar_pago(cliente_id):
     # --- CAPTURA DE DATOS DEL FORMULARIO ---
-    monto = float(request.form.get('monto'))
-    caja_id = request.form.get('caja_id') # <--- NUEVO: Captura la caja elegida manualmente
-    medio = request.form.get('medio_pago') # 'EFECTIVO', 'TRANSFERENCIA', 'CHEQUE'
-    descripcion = request.form.get('descripcion') or f"Cobranza en {medio}"
-    
-     # 1. Validamos caja/cuenta (propia de su sucursal o global)
+    try:
+        monto = float(request.form.get('monto') or 0)
+    except (TypeError, ValueError):
+        monto = 0.0
+
+    if monto <= 0:
+        flash("Error: El monto del cobro debe ser mayor a cero.", "danger")
+        return redirect(url_for('admin.detalle_cta_cte', cliente_id=cliente_id))
+
+    caja_id = request.form.get('caja_id')
+    medio = (request.form.get('medio_pago') or 'EFECTIVO').strip()
+    medio_upper = medio.upper()
+
+    # Datos opcionales de Tarjeta de Crédito (el recargo NO impacta en Cta. Cte. ni en Caja/Cuentas Virtuales)
+    es_tarjeta_credito = (
+        'CREDITO' in medio_upper
+        or 'CRÉDITO' in medio_upper
+        or medio_upper == 'TARJETA'
+    )
+    try:
+        cuotas = int(request.form.get('cuotas') or 1)
+    except (TypeError, ValueError):
+        cuotas = 1
+    if cuotas < 1:
+        cuotas = 1
+
+    # Se recibe el recargo solo por referencia del formulario, pero NUNCA se suma al monto contable
+    _recargo_pct = request.form.get('recargo')  # Ignorado deliberadamente para Cta. Cte. y Caja
+
+    descripcion_form = (request.form.get('descripcion') or '').strip()
+    if es_tarjeta_credito:
+        texto_cuotas = f" ({cuotas} cuota{'s' if cuotas != 1 else ''})"
+        descripcion = descripcion_form if descripcion_form else f"Cobranza en {medio}{texto_cuotas}"
+        metodo_detalle = f"{medio}{texto_cuotas}"
+    else:
+        descripcion = descripcion_form or f"Cobranza en {medio}"
+        metodo_detalle = medio
+
+    # 1. Validamos caja/cuenta (activa, propia de su sucursal o global)
     caja_destino = obtener_caja_autorizada(caja_id)
     if not caja_destino:
-        flash("Error: Debe seleccionar una caja o cuenta válida de su sucursal o global.", "danger")
+        flash("Error: Debe seleccionar una caja o cuenta activa y válida de su sucursal o global.", "danger")
         return redirect(url_for('admin.detalle_cta_cte', cliente_id=cliente_id))
 
     sucursal_mov = current_user.sucursal_id or caja_destino.sucursal_id
 
-    
-    
-    
-    # 1. Registrar el movimiento en la Cuenta Corriente del Cliente (Resta deuda)
+    # 2. Registrar el movimiento en la Cuenta Corriente del Cliente (Resta deuda SIN recargo)
     nuevo_pago = MovimientoCtaCte(
         cliente_id=cliente_id,
-        monto=-monto, # Valor negativo para restar del saldo del cliente
+        sucursal_id=sucursal_mov,
+        monto=-monto,  # Valor negativo para restar del saldo del cliente (solo capital neto)
         tipo='PAGO',
         descripcion=descripcion
     )
     db.session.add(nuevo_pago)
 
-    # 2. Registrar la entrada de dinero en la Caja SELECCIONADA manualmente
-    caja_destino = Caja.query.get(caja_id)
-    
-    if caja_destino:
-        # Buscamos el nombre del cliente para un motivo más descriptivo
-        cliente = Cliente.query.get(cliente_id)
-        nombre_cliente = cliente.razon_social if cliente else f"ID #{cliente_id}"
+    # 3. Registrar la entrada de dinero en la Caja / Cuenta Virtual SELECCIONADA (SIN recargo)
+    cliente = Cliente.query.get(cliente_id)
+    nombre_cliente = cliente.razon_social if cliente else f"ID #{cliente_id}"
 
-        mov_fina = MovimientoFinanciero(
-            caja_id=caja_destino.id,
-            monto=monto,
-            tipo='INGRESO',
-            motivo=f"Cobranza Cliente: {nombre_cliente}",
-            metodo_detalle=medio,
-            usuario_id=current_user.id
-        )
-        
-        # Actualizamos el saldo de la caja o cuenta virtual elegida
-        caja_destino.saldo_actual += monto
-        db.session.add(mov_fina)
-    else:
-        flash("Error: No se seleccionó una caja de destino válida.", "danger")
-        return redirect(url_for('admin.detalle_cta_cte', cliente_id=cliente_id))
+    mov_fina = MovimientoFinanciero(
+        caja_id=caja_destino.id,
+        monto=monto,  # Solo el capital neto, sin recargo por tarjeta
+        tipo='INGRESO',
+        motivo=f"Cobranza Cliente: {nombre_cliente}",
+        metodo_detalle=metodo_detalle,
+        usuario_id=current_user.id
+    )
 
-    # 3. SI ES UN CHEQUE: Creamos el registro en la cartera (Mantenido sin omisiones)
-    if medio == 'CHEQUE':
+    # Actualizamos el saldo de la caja o cuenta virtual elegida (sin recargo)
+    caja_destino.saldo_actual = (caja_destino.saldo_actual or 0.0) + monto
+    db.session.add(mov_fina)
+
+    # 4. SI ES UN CHEQUE: Creamos el registro en la cartera con sucursal y caja asociadas
+    if medio_upper == 'CHEQUE':
         vencimiento_str = request.form.get('ch_vencimiento')
+        if not vencimiento_str:
+            db.session.rollback()
+            flash("Error: Debe indicar la fecha de vencimiento del cheque.", "danger")
+            return redirect(url_for('admin.detalle_cta_cte', cliente_id=cliente_id))
+
+        try:
+            fecha_venc = datetime.strptime(vencimiento_str, '%Y-%m-%d').date()
+        except ValueError:
+            db.session.rollback()
+            flash("Error: Formato de fecha de vencimiento de cheque inválido.", "danger")
+            return redirect(url_for('admin.detalle_cta_cte', cliente_id=cliente_id))
+
+        banco = (request.form.get('ch_banco') or '').strip().upper()
+        numero = (request.form.get('ch_numero') or '').strip()
+        emisor = (request.form.get('ch_emisor') or '').strip().upper() or (nombre_cliente.upper() if cliente else "EL CLIENTE")
+
         nuevo_cheque = Cheque(
-            banco=request.form.get('ch_banco').upper(),
-            numero=request.form.get('ch_numero'),
-            emisor=request.form.get('ch_emisor').upper() or "El Cliente",
+            banco=banco,
+            numero=numero,
+            emisor=emisor,
             monto=monto,
-            fecha_vencimiento=datetime.strptime(vencimiento_str, '%Y-%m-%d').date(),
-            tipo=request.form.get('ch_tipo'),
+            fecha_vencimiento=fecha_venc,
+            tipo=request.form.get('ch_tipo') or 'FISICO',
             cliente_id=cliente_id,
+            sucursal_id=sucursal_mov,
+            caja_id=caja_destino.id,
             estado='EN_CARTERA'
         )
         db.session.add(nuevo_cheque)
 
     db.session.commit()
-    flash(f"Cobranza de ${monto} registrada con éxito en {caja_destino.nombre}.", "success")
+    flash(f"Cobranza de ${monto:,.2f} registrada con éxito en {caja_destino.nombre}.", "success")
     return redirect(url_for('admin.detalle_cta_cte', cliente_id=cliente_id))
 
 
@@ -1368,51 +1410,76 @@ def pago_compuesto_cliente(id):
     data = request.get_json() or {}
     items_cobro = data.get('pagos', [])
     conciliaciones = data.get('conciliaciones', [])
-    
-    total_cobrado = 0
+
+    total_cobrado = 0.0
     detalles_resumen = []
+    sucursal_mov_fallback = current_user.sucursal_id
 
     try:
         # -------------------------------------------------------------
         # 1. PROCESAR MEDIOS DE COBRO
         # -------------------------------------------------------------
         for p in items_cobro:
-            monto_item = float(p.get('monto', 0))
+            try:
+                monto_item = float(p.get('monto', 0) or 0)
+            except (TypeError, ValueError):
+                monto_item = 0.0
+
             if monto_item <= 0:
                 continue
 
-            total_cobrado += monto_item
-            medio = str(p.get('medio', '')).upper()
+            total_cobrado = round(total_cobrado + monto_item, 2)
+            medio = str(p.get('medio', '') or '').strip().upper()
             caja_id = p.get('caja_id')
 
             # --- CASO A: RETENCIONES SUFRIDAS ---
             if medio == 'RETENCION':
-                datos_ret = p.get('retencion_data', {})
+                datos_ret = p.get('retencion_data', {}) or {}
                 tipo_ret = datos_ret.get('tipo', 'RETENCION')
                 nro_cert = datos_ret.get('numero', 'S/N')
-                
+
                 # Detalle para el recibo (no impacta caja ni MovimientoFinanciero)
                 detalles_resumen.append(f"RETENCION {tipo_ret} (Cert: #{nro_cert}): ${monto_item:,.2f}")
 
             # --- CASO B: CHEQUES DE TERCEROS (CARTERA) ---
             elif 'CHEQUE' in medio:
-                datos_ch = p.get('cheque_data', {})
-                
+                datos_ch = p.get('cheque_data', {}) or {}
+
+                caja = None
+                if caja_id:
+                    caja = obtener_caja_autorizada(caja_id)
+                    if not caja:
+                        db.session.rollback()
+                        return jsonify({
+                            "status": "error",
+                            "message": "La caja o cartera seleccionada para el cheque está inactiva o no pertenece a su sucursal."
+                        }), 400
+                    if not sucursal_mov_fallback and caja.sucursal_id:
+                        sucursal_mov_fallback = caja.sucursal_id
+
+                venc_str = datos_ch.get('vencimiento')
+                if not venc_str:
+                    db.session.rollback()
+                    return jsonify({
+                        "status": "error",
+                        "message": "Falta la fecha de vencimiento del cheque."
+                    }), 400
+
                 # Preparación de atributos base del Cheque
                 ch_kwargs = {
-                    'banco': datos_ch.get('banco', '').upper(),
-                    'numero': str(datos_ch.get('numero', '')),
-                    'emisor': datos_ch.get('emisor', cliente.razon_social).upper(),
+                    'banco': (datos_ch.get('banco') or '').strip().upper(),
+                    'numero': str(datos_ch.get('numero') or '').strip(),
+                    'emisor': (datos_ch.get('emisor') or cliente.razon_social or 'EL CLIENTE').strip().upper(),
                     'monto': monto_item,
-                    'fecha_vencimiento': datetime.strptime(datos_ch.get('vencimiento'), '%Y-%m-%d').date(),
-                    'tipo': datos_ch.get('tipo', 'FISICO'),
+                    'fecha_vencimiento': datetime.strptime(venc_str, '%Y-%m-%d').date(),
+                    'tipo': datos_ch.get('tipo') or 'FISICO',
                     'cliente_id': id,
                     'estado': 'EN_CARTERA'
                 }
 
                 # Vinculación segura de atributos adicionales si existen en tu modelo
-                if hasattr(Cheque, 'caja_id') and caja_id:
-                    ch_kwargs['caja_id'] = caja_id
+                if hasattr(Cheque, 'caja_id') and caja:
+                    ch_kwargs['caja_id'] = caja.id
                 if hasattr(Cheque, 'origen'):
                     ch_kwargs['origen'] = 'TERCERO'
                 if hasattr(Cheque, 'tipo_origen'):
@@ -1421,17 +1488,16 @@ def pago_compuesto_cliente(id):
                     ch_kwargs['es_propio'] = False
                 if hasattr(Cheque, 'activo'):
                     ch_kwargs['activo'] = True
-                if hasattr(Cheque, 'sucursal_id') and hasattr(current_user, 'sucursal_id'):
-                    ch_kwargs['sucursal_id'] = current_user.sucursal_id
+                if hasattr(Cheque, 'sucursal_id'):
+                    ch_kwargs['sucursal_id'] = current_user.sucursal_id or (caja.sucursal_id if caja else None)
 
                 nuevo_ch = Cheque(**ch_kwargs)
                 db.session.add(nuevo_ch)
                 detalles_resumen.append(f"CHEQUE {nuevo_ch.banco} N°{nuevo_ch.numero}: ${monto_item:,.2f}")
 
                 # Si el cheque ingresa a una caja/cartera seleccionada
-                caja = Caja.query.get(caja_id) if caja_id else None
                 if caja:
-                    caja.saldo_actual += monto_item
+                    caja.saldo_actual = (caja.saldo_actual or 0.0) + monto_item
                     mov_f = MovimientoFinanciero(
                         caja_id=caja.id,
                         monto=monto_item,
@@ -1442,34 +1508,73 @@ def pago_compuesto_cliente(id):
                     )
                     db.session.add(mov_f)
 
-            # --- CASO C: EFECTIVO, TRANSFERENCIA, DÉBITO, ETC. ---
+            # --- CASO C: EFECTIVO, TRANSFERENCIA, DÉBITO, TARJETA DE CRÉDITO, ETC. ---
             else:
-                caja = Caja.query.get(caja_id) if caja_id else None
+                # Si es tarjeta de crédito, el recargo del Posnet NO se suma a Cta. Cte. ni a Caja/Cuenta Virtual
+                es_tarjeta_credito = (
+                    'CREDITO' in medio
+                    or 'CRÉDITO' in medio
+                    or medio == 'TARJETA'
+                )
+                datos_tarjeta = p.get('tarjeta_data', {}) or {}
+                cuotas_raw = p.get('cuotas') if p.get('cuotas') is not None else datos_tarjeta.get('cuotas', 1)
+                try:
+                    cuotas = int(cuotas_raw or 1)
+                except (TypeError, ValueError):
+                    cuotas = 1
+                if cuotas < 1:
+                    cuotas = 1
+
+                # Se ignora cualquier campo 'recargo' / 'recargo_pct' para el impacto contable en Cta. Cte. y Caja
+                _recargo_ignorado = p.get('recargo') or datos_tarjeta.get('recargo')
+
+                if es_tarjeta_credito:
+                    texto_cuotas = f" ({cuotas} cuota{'s' if cuotas != 1 else ''})"
+                    etiqueta_medio = f"{medio}{texto_cuotas}"
+                else:
+                    etiqueta_medio = medio
+
+                caja = None
+                if caja_id:
+                    caja = obtener_caja_autorizada(caja_id)
+                    if not caja:
+                        db.session.rollback()
+                        return jsonify({
+                            "status": "error",
+                            "message": "La caja o cuenta virtual seleccionada está inactiva o no pertenece a su sucursal."
+                        }), 400
+                    if not sucursal_mov_fallback and caja.sucursal_id:
+                        sucursal_mov_fallback = caja.sucursal_id
+
                 if caja:
-                    caja.saldo_actual += monto_item
+                    caja.saldo_actual = (caja.saldo_actual or 0.0) + monto_item
                     mov_f = MovimientoFinanciero(
                         caja_id=caja.id,
-                        monto=monto_item,
+                        monto=monto_item,  # Solo capital neto, sin recargo por tarjeta
                         tipo='INGRESO',
-                        motivo=f"Cobranza Cliente: {cliente.razon_social} ({medio})",
-                        metodo_detalle=medio,
+                        motivo=f"Cobranza Cliente: {cliente.razon_social} ({etiqueta_medio})",
+                        metodo_detalle=etiqueta_medio,
                         usuario_id=current_user.id
                     )
                     db.session.add(mov_f)
-                detalles_resumen.append(f"{medio}: ${monto_item:,.2f}")
+
+                detalles_resumen.append(f"{etiqueta_medio}: ${monto_item:,.2f}")
 
         # -------------------------------------------------------------
         # 2. CONCILIACIÓN / APLICACIÓN A FACTURAS PENDIENTES
         # -------------------------------------------------------------
         for conc in conciliaciones:
             venta_id = conc.get('venta_id')
-            monto_aplicado = float(conc.get('monto_aplicado', 0))
+            try:
+                monto_aplicado = float(conc.get('monto_aplicado', 0) or 0)
+            except (TypeError, ValueError):
+                monto_aplicado = 0.0
 
             if venta_id and monto_aplicado > 0:
                 venta_obj = Venta.query.get(venta_id)
                 if venta_obj:
                     venta_obj.total_pagado = round((venta_obj.total_pagado or 0) + monto_aplicado, 2)
-                    
+
                     saldo_restante = round(venta_obj.total - venta_obj.total_pagado, 2)
                     if saldo_restante <= 0:
                         venta_obj.estado = 'PAGADA'
@@ -1477,16 +1582,16 @@ def pago_compuesto_cliente(id):
                         venta_obj.estado = 'PARCIAL'
 
         # -------------------------------------------------------------
-        # 3. REGISTRO EN CUENTA CORRIENTE DEL CLIENTE
+        # 3. REGISTRO EN CUENTA CORRIENTE DEL CLIENTE (SIN RECARGO)
         # -------------------------------------------------------------
         if total_cobrado > 0:
             desc_pago = "Cobranza recibida: " + " | ".join(detalles_resumen)
-            
+
             mov_c = MovimientoCtaCte(
                 cliente_id=cliente.id,
-                monto=-total_cobrado,  # Resta la deuda del cliente
+                monto=-total_cobrado,  # Resta la deuda del cliente (solo capital neto)
                 tipo='PAGO',
-                sucursal_id=current_user.sucursal_id,
+                sucursal_id=sucursal_mov_fallback,
                 descripcion=desc_pago
             )
             db.session.add(mov_c)
@@ -1499,7 +1604,6 @@ def pago_compuesto_cliente(id):
         import traceback
         print("Error en cobranza parcial/compuesta:", traceback.format_exc())
         return jsonify({"status": "error", "message": str(e)}), 500
-    
     
 
 @admin_bp.route('/reportes/morosidad')

@@ -12,23 +12,23 @@
 <div class="card mb-4 border-0 shadow-sm bg-dark text-white">
     <div class="card-body py-3">
         <form action="{{ url_for('admin.reporte_historico_cheques') }}" method="GET" class="row g-2 align-items-end">
-            <!-- SUCURSAL (NUEVO) -->
+            <!-- SUCURSAL -->
             <div class="col-md-2 col-6">
                 <label class="x-small fw-bold text-pink">SUCURSAL</label>
-                <select name="sucursal_id" class="form-select form-select-sm bg-light text-dark" onchange="this.form.submit()" {% if current_user.rol == 'admin' %}disabled{% endif %}>
+                <select name="sucursal_id" class="form-select form-select-sm bg-light text-dark" onchange="this.form.submit()" {% if current_user.rol != 'superadmin' %}disabled{% endif %}>
                     <option value="">-- Todas --</option>
                     {% for s in sucursales %}
-                    <option value="{{ s.id }}" {% if (request.args.get('sucursal_id')|int == s.id) or (filtros and filtros.sucursal_id == s.id) %}selected{% endif %}>
+                    <option value="{{ s.id }}" {% if filtros and filtros.sucursal_id == s.id %}selected{% endif %}>
                         {{ s.nombre }}
                     </option>
                     {% endfor %}
                 </select>
-                {% if current_user.rol == 'admin' %}
+                {% if current_user.rol != 'superadmin' %}
                     <input type="hidden" name="sucursal_id" value="{{ current_user.sucursal_id }}">
                 {% endif %}
             </div>
 
-            <!-- TIPO DE VALOR: FÍSICO VS E-CHEQ (NUEVO) -->
+            <!-- TIPO DE VALOR: FÍSICO VS E-CHEQ -->
             <div class="col-md-2 col-6">
                 <label class="x-small fw-bold text-pink">TIPO DE VALOR</label>
                 <select name="tipo" class="form-select form-select-sm bg-light text-dark" onchange="this.form.submit()">
@@ -41,42 +41,43 @@
             <!-- RANGO DE FECHAS -->
             <div class="col-md-2 col-6">
                 <label class="x-small fw-bold text-pink">VENCIMIENTO DESDE</label>
-                <input type="date" name="inicio" class="form-control form-control-sm bg-light" value="{{ request.args.get('inicio','') }}">
+                <input type="date" name="inicio" class="form-control form-control-sm bg-light text-dark" value="{{ request.args.get('inicio','') }}">
             </div>
             <div class="col-md-2 col-6">
                 <label class="x-small fw-bold text-pink">VENCIMIENTO HASTA</label>
-                <input type="date" name="fin" class="form-control form-control-sm bg-light" value="{{ request.args.get('fin','') }}">
+                <input type="date" name="fin" class="form-control form-control-sm bg-light text-dark" value="{{ request.args.get('fin','') }}">
             </div>
 
-            <!-- FILTRO DE CLIENTE -->
+            <!-- FILTRO DE CLIENTE QUE LO ENTREGÓ -->
             <div class="col-md-2 col-6">
-                <label class="x-small fw-bold text-pink">CLIENTE ORIGEN</label>
-                <select name="cliente_id" class="form-select form-select-sm bg-light" onchange="this.form.submit()">
+                <label class="x-small fw-bold text-pink">CLIENTE QUE ENTREGÓ</label>
+                <select name="cliente_id" class="form-select form-select-sm bg-light text-dark" onchange="this.form.submit()">
                     <option value="">-- Todos --</option>
                     {% for c in (clientes or clientes_list) %}
-                    <option value="{{ c.id }}" {% if request.args.get('cliente_id')|int == c.id %}selected{% endif %}>
+                    <option value="{{ c.id }}" {% if (filtros and filtros.cliente_id == c.id) or (request.args.get('cliente_id')|int == c.id) %}selected{% endif %}>
                         {{ c.razon_social }}
                     </option>
                     {% endfor %}
                 </select>
             </div>
-            
+
             <!-- ESTADO -->
             <div class="col-md-2 col-6">
                 <label class="x-small fw-bold text-pink">ESTADO</label>
-                <select name="estado" class="form-select form-select-sm bg-light" onchange="this.form.submit()">
+                <select name="estado" class="form-select form-select-sm bg-light text-dark" onchange="this.form.submit()">
                     <option value="">-- Todos --</option>
                     <option value="EN_CARTERA" {% if request.args.get('estado') == 'EN_CARTERA' %}selected{% endif %}>EN CARTERA</option>
                     <option value="ENTREGADO" {% if request.args.get('estado') == 'ENTREGADO' %}selected{% endif %}>ENTREGADO (ENDOSADO)</option>
                     <option value="DEPOSITADO" {% if request.args.get('estado') == 'DEPOSITADO' %}selected{% endif %}>DEPOSITADO</option>
+                    <option value="COBRADO" {% if request.args.get('estado') == 'COBRADO' %}selected{% endif %}>COBRADO</option>
                     <option value="RECHAZADO" {% if request.args.get('estado') == 'RECHAZADO' %}selected{% endif %}>RECHAZADO</option>
                 </select>
             </div>
 
-            <!-- BUSCADOR POR TEXTO -->
+            <!-- BUSCADOR POR N° DE CHEQUE, CLIENTE O EMISOR -->
             <div class="col-md-8 col-12">
-                <label class="x-small fw-bold text-pink">N° CHEQUE O EMISOR</label>
-                <input type="text" name="q" class="form-control form-control-sm bg-light" placeholder="Escriba para buscar..." value="{{ request.args.get('q','') }}">
+                <label class="x-small fw-bold text-pink">N° DE CHEQUE, CLIENTE QUE ENTREGÓ O EMISOR</label>
+                <input type="text" name="q" class="form-control form-control-sm bg-light text-dark" placeholder="Escriba N° de cheque, nombre/CUIT del cliente o emisor..." value="{{ filtros.q if filtros and filtros.q else request.args.get('q','') }}">
             </div>
 
             <!-- BOTONES -->
@@ -139,6 +140,7 @@
                 </thead>
                 <tbody>
                     {% for ch in cheques %}
+                    {% set cli_obj = ch.cliente_rel if (ch.cliente_rel is defined and ch.cliente_rel) else (ch.cliente if (ch.cliente is defined and ch.cliente) else none) %}
                     <tr class="{% if ch.estado == 'RECHAZADO' %}table-danger{% endif %}">
                         <td>
                             <div class="d-flex align-items-center gap-1">
@@ -149,12 +151,12 @@
                                     <span class="badge bg-secondary text-white x-small"><i class="bi bi-file-earmark-text me-1"></i>FÍSICO</span>
                                 {% endif %}
                             </div>
-                            <small class="text-muted">N° {{ ch.numero }} | <strong>Vence: {{ ch.fecha_vencimiento.strftime('%d/%m/%Y') }}</strong></small>
+                            <small class="text-muted">N° {{ ch.numero }} | <strong>Vence: {{ ch.fecha_vencimiento.strftime('%d/%m/%Y') if ch.fecha_vencimiento else '-' }}</strong></small>
                         </td>
-                        
+
                         <td>
-                            <i class="bi bi-person-fill text-muted"></i> {{ ch.cliente.razon_social if ch.cliente else (ch.cliente_rel.razon_social if ch.cliente_rel else 'Venta Directa') }}<br>
-                            <small class="text-muted italic">{{ ch.emisor }}</small>
+                            <i class="bi bi-person-fill text-muted"></i> {{ cli_obj.razon_social if cli_obj else 'Venta Directa / Manual' }}<br>
+                            <small class="text-muted italic">{{ ch.emisor or 'S/E' }}</small>
                         </td>
 
                         <td>
@@ -165,6 +167,8 @@
                                 <br><small class="text-muted">Ref. OP: {{ ch.pago_prov_id or 'S/R' }}</small>
                             {% elif ch.estado == 'DEPOSITADO' %}
                                 <span class="text-success fw-bold"><i class="bi bi-bank"></i> Depositado</span>
+                            {% elif ch.estado == 'COBRADO' %}
+                                <span class="text-primary fw-bold"><i class="bi bi-cash-coin"></i> Cobrado en Efectivo</span>
                             {% else %}
                                 <span class="text-danger fw-bold"><i class="bi bi-x-octagon"></i> Devuelto/Rechazado</span>
                             {% endif %}

@@ -1,86 +1,316 @@
-{% extends 'public/home.html' %} <!-- Reutilizamos estilos de la home -->
+{% extends 'public/home.html' %}
+
+{% block title %}Catálogo de Stock — Vacan Radiadores{% endblock %}
 
 {% block content %}
-<div class="container" style="margin-top: 120px; min-height: 80vh;">
-    <div class="row mb-5">
-        <div class="col-md-8 mx-auto">
-            <div class="card bg-dark border-pink p-4 shadow-lg">
-                <h3 class="text-center mb-4 fw-bold">Buscador de <span class="text-neon">Stock</span></h3>
-                <form action="{{ url_for('main.catalogo_publico') }}" method="GET" class="d-flex">
-                    <input type="text" name="q" class="form-control form-control-lg bg-transparent text-white border-secondary" 
-                           placeholder="Ej: Hilux, Amarok, Ford..." value="{{ request.args.get('q', '') }}">
-                    <button class="btn btn-neon ms-2 px-4">BUSCAR</button>
+<section class="catalog-header">
+    <div class="container">
+        <div class="row align-items-end g-4">
+            <div class="col-lg-7">
+                <div class="small text-secondary mb-2">
+                    <a href="/" class="text-secondary text-decoration-none">Inicio</a>
+                    <span class="mx-2" aria-hidden="true">/</span>
+                    <span class="text-white">Catálogo en Stock</span>
+                </div>
+                <h1 class="section-heading mb-2" style="font-size: clamp(2.25rem, 4vw, 3.35rem);">
+                    Buscador de <span class="text-accent">Repuestos</span>
+                </h1>
+                <p class="text-secondary mb-0">
+                    Filtrá por modelo de vehículo, marca, tipo de pieza o código SKU para consultar precios y pedir por WhatsApp.
+                </p>
+            </div>
+
+            <div class="col-lg-5">
+                <form action="{{ url_for('main.catalogo_publico') }}" method="GET" class="hero-search-form w-100" style="max-width: 100%;">
+                    <i class="bi bi-search text-secondary ms-2 d-none d-sm-inline" aria-hidden="true"></i>
+                    <input type="text"
+                           name="q"
+                           id="catalogSearchInput"
+                           class="hero-search-input"
+                           placeholder="Ej: Hilux, Amarok, Kangoo, Condensador..."
+                           value="{{ request.args.get('q', '') }}"
+                           aria-label="Buscar en catálogo">
+                    <button type="submit" class="btn-vacan-primary">Buscar</button>
                 </form>
             </div>
         </div>
+
+        <!-- BARRA INTERACTIVA DE ACCESOS RÁPIDOS Y ORDENAMIENTO -->
+        <div class="catalog-toolbar mt-4 pt-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="d-flex flex-wrap align-items-center gap-2" role="group" aria-label="Accesos rápidos de búsqueda">
+                <a href="{{ url_for('main.catalogo_publico') }}"
+                   class="filter-tab {% if not request.args.get('q') %}active{% endif %}">
+                    Todos
+                </a>
+                <a href="{{ url_for('main.catalogo_publico', q='Hilux') }}"
+                   class="filter-tab {% if request.args.get('q', '')|lower == 'hilux' %}active{% endif %}">
+                    Hilux
+                </a>
+                <a href="{{ url_for('main.catalogo_publico', q='Amarok') }}"
+                   class="filter-tab {% if request.args.get('q', '')|lower == 'amarok' %}active{% endif %}">
+                    Amarok
+                </a>
+                <a href="{{ url_for('main.catalogo_publico', q='Ranger') }}"
+                   class="filter-tab {% if request.args.get('q', '')|lower == 'ranger' %}active{% endif %}">
+                    Ranger
+                </a>
+                <a href="{{ url_for('main.catalogo_publico', q='Condensador') }}"
+                   class="filter-tab {% if request.args.get('q', '')|lower == 'condensador' %}active{% endif %}">
+                    Condensadores
+                </a>
+                <a href="{{ url_for('main.catalogo_publico', q='Intercooler') }}"
+                   class="filter-tab {% if request.args.get('q', '')|lower == 'intercooler' %}active{% endif %}">
+                    Intercoolers
+                </a>
+            </div>
+
+            <div class="d-flex align-items-center gap-3 ms-auto">
+                <span class="small text-secondary tabular-nums" id="catalogResultCount">
+                    {{ productos|length }} resultado{{ 's' if productos|length != 1 else '' }}
+                </span>
+
+                <select id="catalogSortSelect"
+                        class="form-select form-select-sm catalog-sort-select"
+                        aria-label="Ordenar productos">
+                    <option value="default">Orden: Relevancia</option>
+                    <option value="price_asc">Menor precio</option>
+                    <option value="price_desc">Mayor precio</option>
+                    <option value="name_asc">Nombre (A – Z)</option>
+                </select>
+            </div>
+        </div>
     </div>
+</section>
 
-    <div class="row g-4">
-        {% for r in productos %}
-        <div class="col-md-4 col-lg-3">
-            <div class="card card-product h-100 shadow">
-                <div class="card-body d-flex flex-column">
-                    <div class="d-flex justify-content-between align-items-start">
-                        <small class="text-neon fw-bold">{{ r.sku }}</small>
-                        <span class="badge bg-success" style="font-size: 0.6rem;">DISPONIBLE</span>
+<section class="py-5" style="min-height: 60vh;">
+    <div class="container">
+        <div class="row g-4" id="catalogGrid">
+            {% for r in productos %}
+            {% set nombre_up = (r.nombre or '')|upper %}
+            <div class="col-sm-6 col-lg-4 col-xl-3 catalog-item"
+                 data-index="{{ loop.index0 }}"
+                 data-price="{{ r.precio or 0 }}"
+                 data-name="{{ (r.nombre or '')|lower }}">
+                <article class="product-card">
+                    <!-- VISUAL TÉCNICO SEGÚN CATEGORÍA DETECTADA -->
+                    <div class="product-visual" aria-hidden="true">
+                        {% if 'ELECTRO' in nombre_up or 'VENTILADOR' in nombre_up %}
+                        <svg viewBox="0 0 180 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <rect x="28" y="14" width="124" height="92" rx="8" fill="#131c31" stroke="#334155" stroke-width="1.5"/>
+                            <circle cx="90" cy="60" r="36" fill="#0b1120" stroke="#475569" stroke-width="2"/>
+                            <circle cx="90" cy="60" r="10" fill="#ff007f"/>
+                            <path d="M90 26 C103 34, 102 48, 90 50 C78 48, 77 34, 90 26Z" fill="#64748b"/>
+                            <path d="M124 60 C116 73, 102 72, 100 60 C102 48, 116 47, 124 60Z" fill="#64748b"/>
+                            <path d="M90 94 C77 86, 78 72, 90 70 C102 72, 103 86, 90 94Z" fill="#64748b"/>
+                            <path d="M56 60 C64 47, 78 48, 80 60 C78 72, 64 73, 56 60Z" fill="#64748b"/>
+                        </svg>
+                        {% elif 'INTERCOOLER' in nombre_up %}
+                        <svg viewBox="0 0 180 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <rect x="24" y="24" width="132" height="72" rx="6" fill="#131c31" stroke="#475569" stroke-width="1.5"/>
+                            <path d="M10 42 H24 V78 H10 Z" fill="#1e293b" stroke="#64748b" stroke-width="1.4"/>
+                            <path d="M156 42 H170 V78 H156 Z" fill="#1e293b" stroke="#64748b" stroke-width="1.4"/>
+                            <g stroke="#64748b" stroke-width="1.2">
+                                <line x1="34" y1="36" x2="146" y2="36"/>
+                                <line x1="34" y1="48" x2="146" y2="48"/>
+                                <line x1="34" y1="60" x2="146" y2="60"/>
+                                <line x1="34" y1="72" x2="146" y2="72"/>
+                                <line x1="34" y1="84" x2="146" y2="84"/>
+                            </g>
+                            <path d="M40 60 H140" stroke="#ff007f" stroke-width="1.8" stroke-dasharray="5 4"/>
+                        </svg>
+                        {% else %}
+                        <svg viewBox="0 0 180 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <rect x="22" y="18" width="136" height="84" rx="6" fill="#131c31" stroke="#334155" stroke-width="1.5"/>
+                            <rect x="15" y="14" width="17" height="92" rx="4" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
+                            <rect x="148" y="14" width="17" height="92" rx="4" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
+                            <rect x="19" y="7" width="10" height="7" rx="2" fill="#ff007f"/>
+                            <g stroke="#475569" stroke-width="1">
+                                <line x1="38" y1="30" x2="142" y2="30"/>
+                                <line x1="38" y1="42" x2="142" y2="42"/>
+                                <line x1="38" y1="54" x2="142" y2="54"/>
+                                <line x1="38" y1="66" x2="142" y2="66"/>
+                                <line x1="38" y1="78" x2="142" y2="78"/>
+                                <line x1="38" y1="90" x2="142" y2="90"/>
+                            </g>
+                        </svg>
+                        {% endif %}
                     </div>
-                    
-                    <h5 class="card-title fw-bold mt-2 text-white">{{ r.nombre }}</h5>
-                    
-                    <div class="flex-grow-1">
-                        <p class="small text-secondary mb-1">Compatibilidad:</p>
-                        <div class="d-flex flex-wrap gap-1">
-                            {% for auto in r.autos_compatibles %}
-                                <span class="badge bg-dark border border-secondary" style="font-size: 0.7rem;">
-                                    {{ auto.marca }} {{ auto.modelo }}
-                                </span>
-                            {% endfor %}
+
+                    <div class="product-body">
+                        <div class="product-meta-line">
+                            <span class="font-mono-tabular text-accent fw-bold">{{ r.sku }}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>Disponible</span>
                         </div>
-                    </div>
 
-                    <div class="mt-4 pt-3 border-top border-secondary">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <div>
-                                <small class="text-secondary d-block" style="font-size: 0.7rem;">Precio contado</small>
-                                <span class="h5 mb-0 text-white fw-bold">${{ "{:,.2f}".format(r.precio) }}</span>
+                        <h2 class="product-title">{{ r.nombre }}</h2>
+
+                        {% if r.autos_compatibles %}
+                        <div class="compat-block mb-3">
+                            <div class="compat-label">Aplicaciones</div>
+                            <div class="compat-list">
+                                {% for auto in r.autos_compatibles %}
+                                    <span class="compat-item">{{ auto.marca }} {{ auto.modelo }}</span>{% if not loop.last %}<span class="compat-sep" aria-hidden="true">·</span>{% endif %}
+                                {% endfor %}
                             </div>
-                            
-                            <!-- BOTÓN DE WHATSAPP DINÁMICO (Punto 2) -->
-                            <a href="https://wa.me/{{ whatsapp }}?text=Hola%20Vacan!%20Me%20interesa%20el%20radiador%20{{ r.nombre|urlencode }}%20(SKU:%20{{ r.sku }})" 
-                               target="_blank" 
-                               class="btn btn-success btn-sm fw-bold shadow-sm px-3">
-                                <i class="bi bi-whatsapp"></i> PEDIR
+                        </div>
+                        {% endif %}
+                        
+                        <div class="product-price-row">
+                            <!--<div>
+                                <div class="small text-secondary" style="font-size: 0.72rem;">Precio contado</div>
+                                <div class="product-price">${{ "{:,.2f}".format(r.precio) }}</div>
+                            </div>-->
+
+                            <a href="https://wa.me/{{ whatsapp }}?text=Hola%20Vacan!%20Me%20interesa%20el%20repuesto%20{{ r.nombre|urlencode }}%20(SKU:%20{{ r.sku }})"
+                               target="_blank"
+                               class="btn-whatsapp-card">
+                                <i class="bi bi-whatsapp"></i> Consultanos
                             </a>
                         </div>
                     </div>
+                </article>
+            </div>
+            {% else %}
+            <div class="col-12">
+                <div class="empty-catalog-box text-center p-5">
+                    <i class="bi bi-search text-secondary fs-1"></i>
+                    <h3 class="mt-3 text-white">No encontramos repuestos para esa búsqueda</h3>
+                    <p class="text-secondary mb-4 mx-auto" style="max-width: 52ch;">
+                        Probá buscando solo por modelo (ej. "Hilux" o "Corsa"), o escribinos por WhatsApp y te cotizamos el repuesto al instante.
+                    </p>
+                    <div class="d-flex flex-wrap justify-content-center gap-3">
+                        <a href="{{ url_for('main.catalogo_publico') }}" class="btn-vacan-ghost">
+                            Ver todo el catálogo
+                        </a>
+                        <a href="https://wa.me/{{ whatsapp }}?text=Hola%20Vacan!%20Busqué%20{{ request.args.get('q', '')|urlencode }}%20en%20el%20catálogo%20y%20necesito%20asesoramiento."
+                           target="_blank"
+                           class="btn-vacan-primary">
+                            <i class="bi bi-whatsapp"></i> Consultar por WhatsApp
+                        </a>
+                    </div>
                 </div>
             </div>
+            {% endfor %}
         </div>
-        {% else %}
-        <div class="col-12 text-center py-5">
-            <i class="bi bi-search text-secondary display-1"></i>
-            <h4 class="mt-3 text-secondary">No encontramos repuestos que coincidan con tu búsqueda.</h4>
-            <a href="{{ url_for('main.catalogo_publico') }}" class="btn btn-outline-light mt-2">Ver todo el catálogo</a>
-        </div>
-        {% endfor %}
     </div>
-</div>
+</section>
 
 <style>
-    /* Estilos adicionales para que las cards sean consistentes */
-    .card-product {
-        border-radius: 12px;
-        background: #1e293b;
-        border: 1px solid #334155;
-        transition: all 0.3s ease;
+    .catalog-header {
+        padding-top: 112px;
+        padding-bottom: 28px;
+        background:
+            radial-gradient(700px 300px at 85% 0%, rgba(255, 0, 127, 0.09), transparent 65%),
+            var(--v-bg);
+        border-bottom: 1px solid var(--v-border);
     }
-    .card-product:hover {
-        border-color: var(--vacan-pink);
-        transform: translateY(-8px);
-        box-shadow: 0 10px 20px rgba(255, 0, 127, 0.2) !important;
+
+    .catalog-toolbar {
+        border-top: 1px solid var(--v-border);
     }
-    .border-pink {
-        border: 2px solid var(--vacan-pink) !important;
+
+    .filter-tab {
+        padding: 0.42rem 0.9rem;
+        border-radius: 7px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--v-muted);
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--v-border);
+        text-decoration: none;
+        white-space: nowrap;
+        transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+    }
+
+    .filter-tab:hover {
+        color: #ffffff;
+        border-color: var(--v-border-strong);
+    }
+
+    .filter-tab.active {
+        background: var(--v-pink);
+        border-color: var(--v-pink);
+        color: #ffffff;
+    }
+
+    .catalog-sort-select {
+        background-color: var(--v-surface);
+        color: var(--v-text);
+        border: 1px solid var(--v-border-strong);
+        border-radius: 7px;
+        width: auto;
+        min-width: 175px;
+        font-size: 0.85rem;
+        padding-top: 0.4rem;
+        padding-bottom: 0.4rem;
+    }
+
+    .catalog-sort-select:focus {
+        background-color: var(--v-surface);
+        color: var(--v-text);
+        border-color: var(--v-pink);
+        box-shadow: none;
+    }
+
+    .compat-label {
+        font-size: 0.72rem;
+        color: #64748b;
+        margin-bottom: 0.2rem;
+    }
+
+    .compat-list {
+        font-size: 0.82rem;
+        color: #cbd5e1;
+        line-height: 1.45;
+    }
+
+    .compat-sep {
+        color: #475569;
+        margin: 0 0.35rem;
+    }
+
+    .empty-catalog-box {
+        background: var(--v-surface);
+        border: 1px solid var(--v-border);
+        border-radius: 14px;
+    }
+
+    @media (max-width: 767.98px) {
+        .catalog-header {
+            padding-top: 94px;
+        }
     }
 </style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const sortSelect = document.getElementById('catalogSortSelect');
+    const grid = document.getElementById('catalogGrid');
+    if (!sortSelect || !grid) return;
+
+    sortSelect.addEventListener('change', function () {
+        const items = Array.from(grid.querySelectorAll('.catalog-item'));
+        if (items.length === 0) return;
+
+        const mode = this.value;
+        items.sort(function (a, b) {
+            if (mode === 'price_asc') {
+                return parseFloat(a.dataset.price) - parseFloat(b.dataset.price);
+            }
+            if (mode === 'price_desc') {
+                return parseFloat(b.dataset.price) - parseFloat(a.dataset.price);
+            }
+            if (mode === 'name_asc') {
+                return a.dataset.name.localeCompare(b.dataset.name, 'es');
+            }
+            return parseInt(a.dataset.index, 10) - parseInt(b.dataset.index, 10);
+        });
+
+        items.forEach(function (el) {
+            grid.appendChild(el);
+        });
+    });
+});
+</script>
 {% endblock %}

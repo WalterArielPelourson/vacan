@@ -14,28 +14,28 @@
     </div>
 </div>
 
-<!-- BARRA DE FILTROS: SUCURSAL Y FORMATO (E-CHEQ VS FÍSICO) -->
+<!-- BARRA DE FILTROS: SUCURSAL, FORMATO, CLIENTE Y N° DE CHEQUE -->
 <div class="card mb-4 border-0 shadow-sm bg-dark text-white" style="border-radius: 12px;">
     <div class="card-body py-2 px-3">
         <form action="{{ url_for('admin.cartera_cheques') }}" method="GET" class="row g-2 align-items-end">
             <!-- FILTRO DE SUCURSAL -->
-            <div class="col-md-4 col-sm-6">
+            <div class="col-md-3 col-sm-6">
                 <label class="x-small fw-bold text-pink mb-1">SUCURSAL</label>
-                <select name="sucursal_id" class="form-select form-select-sm bg-light text-dark" onchange="this.form.submit()" {% if current_user.rol == 'admin' %}disabled{% endif %}>
+                <select name="sucursal_id" class="form-select form-select-sm bg-light text-dark" onchange="this.form.submit()" {% if current_user.rol != 'superadmin' %}disabled{% endif %}>
                     <option value="">Todas las Sucursales</option>
                     {% for s in sucursales %}
-                    <option value="{{ s.id }}" {% if (request.args.get('sucursal_id')|int == s.id) or (filtros and filtros.sucursal_id == s.id) %}selected{% endif %}>
+                    <option value="{{ s.id }}" {% if filtros and filtros.sucursal_id == s.id %}selected{% endif %}>
                         {{ s.nombre }}
                     </option>
                     {% endfor %}
                 </select>
-                {% if current_user.rol == 'admin' %}
+                {% if current_user.rol != 'superadmin' %}
                     <input type="hidden" name="sucursal_id" value="{{ current_user.sucursal_id }}">
                 {% endif %}
             </div>
 
             <!-- FILTRO TIPO: FÍSICO VS E-CHEQ -->
-            <div class="col-md-3 col-sm-6">
+            <div class="col-md-2 col-sm-6">
                 <label class="x-small fw-bold text-pink mb-1">TIPO DE CHEQUE</label>
                 <select name="tipo" class="form-select form-select-sm bg-light text-dark" onchange="this.form.submit()">
                     <option value="">Todos los tipos</option>
@@ -46,6 +46,29 @@
                         💻 E-Cheq (Digital)
                     </option>
                 </select>
+            </div>
+
+            <!-- FILTRO CLIENTE QUE LO ENTREGÓ -->
+            <div class="col-md-3 col-sm-6">
+                <label class="x-small fw-bold text-pink mb-1">CLIENTE QUE ENTREGÓ</label>
+                <select name="cliente_id" class="form-select form-select-sm bg-light text-dark" onchange="this.form.submit()">
+                    <option value="">Todos los clientes</option>
+                    {% for cli in clientes %}
+                    <option value="{{ cli.id }}" {% if filtros and filtros.cliente_id == cli.id %}selected{% endif %}>
+                        {{ cli.razon_social }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- BUSCADOR POR N° DE CHEQUE O NOMBRE DEL CLIENTE/EMISOR -->
+            <div class="col-md-2 col-sm-6">
+                <label class="x-small fw-bold text-pink mb-1">N° CHEQUE / CLIENTE</label>
+                <input type="text"
+                       name="q"
+                       class="form-control form-control-sm bg-light text-dark"
+                       placeholder="N° cheque, cliente o emisor..."
+                       value="{{ filtros.q if filtros and filtros.q else '' }}">
             </div>
 
             <!-- BOTONES DE FILTRO -->
@@ -72,7 +95,7 @@
 </ul>
 
 <div class="tab-content" id="pills-tabContent">
-    
+
     <!-- PESTAÑA 1: VALORES EN MANO -->
     <div class="tab-pane fade show active" id="pills-cartera" role="tabpanel">
         <div class="card shadow border-0">
@@ -85,7 +108,7 @@
                         <thead class="table-light">
                             <tr>
                                 <th>Vencimiento</th>
-                                <th>Banco / Emisor</th>
+                                <th>Banco / Emisor / Cliente</th>
                                 <th>Tipo / Número</th>
                                 <th>Monto</th>
                                 <th class="text-end px-4">Acciones</th>
@@ -95,12 +118,19 @@
                             {% set count_cartera = namespace(value=0) %}
                             {% for ch in cheques if ch.estado == 'EN_CARTERA' %}
                             {% set count_cartera.value = count_cartera.value + 1 %}
-                            <tr class="{% if ch.fecha_vencimiento <= hoy %}table-warning{% endif %}">
+                            {% set cli_obj = ch.cliente_rel if (ch.cliente_rel is defined and ch.cliente_rel) else (ch.cliente if (ch.cliente is defined and ch.cliente) else none) %}
+                            <tr class="{% if ch.fecha_vencimiento and ch.fecha_vencimiento <= hoy %}table-warning{% endif %}">
                                 <td class="fw-bold">
-                                    {{ ch.fecha_vencimiento.strftime('%d/%m/%Y') }}
-                                    {% if ch.fecha_vencimiento <= hoy %}<br><small class="text-danger fw-bold">VENCIDO</small>{% endif %}
+                                    {{ ch.fecha_vencimiento.strftime('%d/%m/%Y') if ch.fecha_vencimiento else '-' }}
+                                    {% if ch.fecha_vencimiento and ch.fecha_vencimiento <= hoy %}<br><small class="text-danger fw-bold">VENCIDO</small>{% endif %}
                                 </td>
-                                <td><strong>{{ ch.banco }}</strong><br><small>{{ ch.emisor }}</small></td>
+                                <td>
+                                    <strong>{{ ch.banco }}</strong><br>
+                                    <small>{{ ch.emisor or 'S/E' }}</small>
+                                    {% if cli_obj %}
+                                        <br><small class="text-primary fw-semibold"><i class="bi bi-person-fill"></i> Entregó: {{ cli_obj.razon_social }}</small>
+                                    {% endif %}
+                                </td>
                                 <td>
                                     <code>{{ ch.numero }}</code>
                                     {% if ch.tipo == 'ECHEQ' or (ch.tipo and 'ECH' in ch.tipo|upper) %}
@@ -138,7 +168,7 @@
                         <thead class="table-light">
                             <tr>
                                 <th>Vencimiento</th>
-                                <th>Banco / Emisor</th>
+                                <th>Banco / Emisor / Cliente</th>
                                 <th>Tipo / Número</th>
                                 <th>Monto</th>
                                 <th>Estado / Ubicación</th>
@@ -149,9 +179,16 @@
                             {% set count_proc = namespace(value=0) %}
                             {% for ch in cheques if ch.estado != 'EN_CARTERA' %}
                             {% set count_proc.value = count_proc.value + 1 %}
+                            {% set cli_obj = ch.cliente_rel if (ch.cliente_rel is defined and ch.cliente_rel) else (ch.cliente if (ch.cliente is defined and ch.cliente) else none) %}
                             <tr class="{% if ch.estado == 'RECHAZADO' %}table-danger{% endif %}">
-                                <td>{{ ch.fecha_vencimiento.strftime('%d/%m/%Y') }}</td>
-                                <td><strong>{{ ch.banco }}</strong><br><small>{{ ch.emisor or 'S/E' }}</small></td>
+                                <td>{{ ch.fecha_vencimiento.strftime('%d/%m/%Y') if ch.fecha_vencimiento else '-' }}</td>
+                                <td>
+                                    <strong>{{ ch.banco }}</strong><br>
+                                    <small>{{ ch.emisor or 'S/E' }}</small>
+                                    {% if cli_obj %}
+                                        <br><small class="text-primary fw-semibold"><i class="bi bi-person-fill"></i> Entregó: {{ cli_obj.razon_social }}</small>
+                                    {% endif %}
+                                </td>
                                 <td>
                                     <code>{{ ch.numero }}</code>
                                     {% if ch.tipo == 'ECHEQ' or (ch.tipo and 'ECH' in ch.tipo|upper) %}
@@ -220,6 +257,15 @@
                     <div class="col-12 mb-2">
                         <label class="small fw-bold">Emisor (Titular)</label>
                         <input type="text" name="emisor" class="form-control form-control-sm" placeholder="Nombre de quien firmó" required>
+                    </div>
+                    <div class="col-12 mb-2">
+                        <label class="small fw-bold">Cliente que lo entregó (Opcional)</label>
+                        <select name="cliente_id" class="form-select form-select-sm">
+                            <option value="">-- Sin cliente asociado --</option>
+                            {% for cli in clientes %}
+                            <option value="{{ cli.id }}">{{ cli.razon_social }} ({{ cli.cuit }})</option>
+                            {% endfor %}
+                        </select>
                     </div>
                     <div class="col-md-6 mb-2">
                         <label class="small fw-bold">Vencimiento</label>
@@ -359,7 +405,7 @@
     .btn-vacan:hover, .btn-pink:hover { background-color: #d4006a; color: white; }
     .nav-pills .nav-link { color: var(--vacan-blue); }
     .nav-pills .nav-link.active { background-color: var(--vacan-pink) !important; color: white; }
-    
+
     .modal-content { background-color: #ffffff !important; opacity: 1 !important; border-radius: 12px; }
     .modal-backdrop { z-index: 1040 !important; }
     .modal { z-index: 1050 !important; }

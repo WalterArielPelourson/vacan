@@ -329,7 +329,7 @@
                         </td>                 
                     </tr>
                     {% else %}
-                    <tr><td colspan="7" class="text-center py-5 text-muted">No hay movimientos en esta cuenta corriente.</td></tr>
+                    <tr><td colspan="9" class="text-center py-5 text-muted">No hay movimientos en esta cuenta corriente.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -357,9 +357,11 @@
                             <label class="small fw-bold">Destino de Fondos</label>
                             <select id="sel_caja_cli" class="form-select border-dark">
                                 {% for caja in cajas %}
-                                <option value="{{ caja.id }}" data-nombre="{{ caja.nombre }}">
-                                    {{ caja.nombre }} (Saldo: ${{ "{:,.2f}".format(caja.saldo_actual) }})
-                                </option>
+                                    {% if caja.activo is not defined or caja.activo %}
+                                    <option value="{{ caja.id }}" data-nombre="{{ caja.nombre }}">
+                                        {{ caja.nombre }} (Saldo: ${{ "{:,.2f}".format(caja.saldo_actual) }})
+                                    </option>
+                                    {% endif %}
                                 {% endfor %}
                             </select>
                         </div>
@@ -374,6 +376,44 @@
                                 <option value="CHEQUE">Cheque</option>
                                 <option value="RETENCION">Certificado de Retención (IIBB / Ganancias)</option>
                             </select>
+                        </div>
+
+                        <!-- FORMULARIO TARJETA DE CRÉDITO (CUOTAS + RECARGO SOLO PARA POSNET) -->
+                        <div id="form_tarjeta_cli" class="d-none p-3 bg-light border border-primary rounded mb-3">
+                            <h6 class="fw-bold text-primary small mb-2">
+                                <i class="bi bi-credit-card-2-front-fill me-1"></i> Financiación con Tarjeta de Crédito
+                            </h6>
+                            <div class="row g-2 mb-2">
+                                <div class="col-6">
+                                    <label class="x-small fw-bold">Cuotas:</label>
+                                    <input type="number" id="tarj_cuotas" min="1" max="48" value="1" class="form-control form-control-sm border-primary" oninput="recalcularTarjeta()">
+                                </div>
+                                <div class="col-6">
+                                    <label class="x-small fw-bold">Recargo (%):</label>
+                                    <input type="number" step="0.01" min="0" id="tarj_recargo" value="0" class="form-control form-control-sm border-primary" placeholder="Ej: 15" oninput="recalcularTarjeta()">
+                                </div>
+                            </div>
+                            <div class="p-2 bg-white border rounded small">
+                                <div class="d-flex justify-content-between">
+                                    <span class="text-muted">Capital neto (Cta. Cte. y Caja):</span>
+                                    <strong id="tarj_res_neto" class="text-success">$0.00</strong>
+                                </div>
+                                <div class="d-flex justify-content-between">
+                                    <span class="text-muted">Recargo Posnet (<span id="tarj_res_pct">0</span>%):</span>
+                                    <strong id="tarj_res_recargo" class="text-secondary">$0.00</strong>
+                                </div>
+                                <hr class="my-1">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="fw-bold text-primary">Total a pasar en Posnet:</span>
+                                    <strong id="tarj_res_posnet" class="text-primary fs-6">$0.00</strong>
+                                </div>
+                                <div class="text-end text-muted" style="font-size: 0.75rem;" id="tarj_res_cuota">
+                                    1 cuota de $0.00
+                                </div>
+                            </div>
+                            <small class="d-block text-muted mt-1" style="font-size: 0.72rem;">
+                                <i class="bi bi-info-circle me-1"></i>El recargo es solo referencia para el Posnet: no se suma en la Cta. Cte. ni en Cajas/Cuentas Virtuales.
+                            </small>
                         </div>
 
                         <!-- FORMULARIO CHEQUE -->
@@ -405,8 +445,8 @@
                         </div>
 
                         <div class="mb-3">
-                            <label class="small fw-bold">Monto Parcial Recibido ($)</label>
-                            <input type="number" step="0.01" id="inp_monto_cli" class="form-control form-control-lg border-success" placeholder="0.00">
+                            <label class="small fw-bold">Monto Parcial Recibido ($) <span id="lbl_ayuda_neto" class="text-primary fw-normal d-none">(Capital neto sin recargo)</span></label>
+                            <input type="number" step="0.01" id="inp_monto_cli" class="form-control form-control-lg border-success" placeholder="0.00" oninput="recalcularTarjeta()">
                         </div>
                         <button class="btn btn-dark w-100 fw-bold mb-4 shadow-sm" onclick="agregarMedioACobranza()">+ AÑADIR PAGO A LA BOLSA</button>
 
@@ -445,7 +485,7 @@
                         <h6 class="fw-bold text-muted mb-3 text-uppercase">3. Resumen de la Operación</h6>
                         <div class="table-responsive" style="min-height: 250px;">
                             <table class="table table-sm align-middle">
-                                <thead class="table-light"><tr class="small"><th>Caja / Destino</th><th>Medio</th><th class="text-end">Monto</th><th></th></tr></thead>
+                                <thead class="table-light"><tr class="small"><th>Caja / Destino</th><th>Medio</th><th class="text-end">Monto (Cta. Cte. / Caja)</th><th></th></tr></thead>
                                 <tbody id="tbody_cobros"></tbody>
                             </table>
                         </div>
@@ -456,7 +496,7 @@
                                 <span id="label_total_cobro" class="h3 mb-0 fw-bold">$0.00</span>
                             </div>
                         </div>
-                        <p class="small text-muted mt-2 italic text-center">El total cobrado debe coincidir con la suma de los montos aplicados a comprobantes.</p>
+                        <p class="small text-muted mt-2 italic text-center">El total cobrado debe coincidir con la suma de los montos aplicados a comprobantes (sin recargos de tarjeta).</p>
                     </div>
                 </div>
             </div>
@@ -547,23 +587,52 @@ function toggleFormCheque(val) {
     val === 'CHEQUE' ? div.classList.remove('d-none') : div.classList.add('d-none');
 }
 
-// Control conjunto de Cheques y Retenciones
+function recalcularTarjeta() {
+    const medio = document.getElementById('sel_medio_cli').value;
+    if (medio !== 'TARJETA_CREDITO') return;
+
+    const monto = parseFloat(document.getElementById('inp_monto_cli').value) || 0;
+    let cuotas = parseInt(document.getElementById('tarj_cuotas').value, 10) || 1;
+    if (cuotas < 1) cuotas = 1;
+    let recargo = parseFloat(document.getElementById('tarj_recargo').value) || 0;
+    if (recargo < 0) recargo = 0;
+
+    const montoRecargo = monto * (recargo / 100);
+    const totalPosnet = monto + montoRecargo;
+    const valorCuota = totalPosnet / cuotas;
+
+    document.getElementById('tarj_res_neto').innerText = `$${monto.toFixed(2)}`;
+    document.getElementById('tarj_res_pct').innerText = recargo % 1 === 0 ? recargo.toFixed(0) : recargo.toFixed(2);
+    document.getElementById('tarj_res_recargo').innerText = `$${montoRecargo.toFixed(2)}`;
+    document.getElementById('tarj_res_posnet').innerText = `$${totalPosnet.toFixed(2)}`;
+    document.getElementById('tarj_res_cuota').innerText = `${cuotas} cuota${cuotas !== 1 ? 's' : ''} de $${valorCuota.toFixed(2)}`;
+}
+
+// Control conjunto de Cheques, Retenciones y Tarjeta de Crédito
 function cambiarMedioCobro(medio) {
     const formCheque = document.getElementById('form_cheque_cli');
     const formRetencion = document.getElementById('form_retencion_cli');
+    const formTarjeta = document.getElementById('form_tarjeta_cli');
     const grupoCaja = document.getElementById('grupo_caja_cli');
+    const lblAyudaNeto = document.getElementById('lbl_ayuda_neto');
+
+    if (formCheque) formCheque.classList.add('d-none');
+    if (formRetencion) formRetencion.classList.add('d-none');
+    if (formTarjeta) formTarjeta.classList.add('d-none');
+    if (lblAyudaNeto) lblAyudaNeto.classList.add('d-none');
 
     if (medio === 'CHEQUE') {
         if (formCheque) formCheque.classList.remove('d-none');
-        if (formRetencion) formRetencion.classList.add('d-none');
         if (grupoCaja) grupoCaja.classList.remove('d-none');
     } else if (medio === 'RETENCION') {
         if (formRetencion) formRetencion.classList.remove('d-none');
-        if (formCheque) formCheque.classList.add('d-none');
         if (grupoCaja) grupoCaja.classList.add('d-none'); // Es crédito fiscal, no entra a caja física
+    } else if (medio === 'TARJETA_CREDITO') {
+        if (formTarjeta) formTarjeta.classList.remove('d-none');
+        if (grupoCaja) grupoCaja.classList.remove('d-none');
+        if (lblAyudaNeto) lblAyudaNeto.classList.remove('d-none');
+        recalcularTarjeta();
     } else {
-        if (formCheque) formCheque.classList.add('d-none');
-        if (formRetencion) formRetencion.classList.add('d-none');
         if (grupoCaja) grupoCaja.classList.remove('d-none');
     }
 }
@@ -573,6 +642,11 @@ function agregarMedioACobranza() {
     const medio = document.getElementById('sel_medio_cli').value;
     const monto = parseFloat(document.getElementById('inp_monto_cli').value);
     if (isNaN(monto) || monto <= 0) { alert("Monto inválido"); return; }
+
+    if (medio !== 'RETENCION' && (!caja || !caja.value)) {
+        alert("No hay una caja o cuenta virtual activa seleccionada.");
+        return;
+    }
 
     let item = {
         caja_id: (medio === 'RETENCION') ? null : caja.value,
@@ -602,6 +676,30 @@ function agregarMedioACobranza() {
             numero: numeroRet
         };
         item.detalle = "RET. " + tipoRet + " (Cert: #" + numeroRet + ")";
+    } else if (medio === 'TARJETA_CREDITO') {
+        let cuotas = parseInt(document.getElementById('tarj_cuotas').value, 10) || 1;
+        if (cuotas < 1) cuotas = 1;
+        let recargo = parseFloat(document.getElementById('tarj_recargo').value) || 0;
+        if (recargo < 0) recargo = 0;
+
+        const montoRecargo = Math.round((monto * (recargo / 100)) * 100) / 100;
+        const totalPosnet = Math.round((monto + montoRecargo) * 100) / 100;
+        const valorCuota = Math.round((totalPosnet / cuotas) * 100) / 100;
+
+        item.cuotas = cuotas;
+        item.recargo = recargo;
+        item.tarjeta_data = {
+            cuotas: cuotas,
+            recargo: recargo,
+            monto_recargo: montoRecargo,
+            total_posnet: totalPosnet
+        };
+        item.detalle = `TARJETA_CREDITO (${cuotas} cuota${cuotas !== 1 ? 's' : ''})`;
+        if (recargo > 0) {
+            item.subdetalle_posnet = `Posnet (+${recargo}%): $${totalPosnet.toFixed(2)} (${cuotas} x $${valorCuota.toFixed(2)})`;
+        } else {
+            item.subdetalle_posnet = `Posnet: $${totalPosnet.toFixed(2)} (${cuotas} x $${valorCuota.toFixed(2)})`;
+        }
     } else { 
         item.detalle = medio; 
     }
@@ -610,6 +708,9 @@ function agregarMedioACobranza() {
     dibujarBolsa();
     document.getElementById('inp_monto_cli').value = "";
     if (document.getElementById('ret_numero')) document.getElementById('ret_numero').value = "";
+    if (document.getElementById('tarj_cuotas')) document.getElementById('tarj_cuotas').value = "1";
+    if (document.getElementById('tarj_recargo')) document.getElementById('tarj_recargo').value = "0";
+    recalcularTarjeta();
 }
 
 function dibujarBolsa() {
@@ -618,7 +719,10 @@ function dibujarBolsa() {
     let total = 0;
     bolsaCobros.forEach((p, index) => {
         total += p.monto;
-        tbody.innerHTML += `<tr><td>${p.caja_nombre}</td><td>${p.detalle}</td><td class="text-end fw-bold">$${p.monto.toFixed(2)}</td><td class="text-end"><button class="btn btn-sm text-danger" onclick="bolsaCobros.splice(${index},1);dibujarBolsa()">×</button></td></tr>`;
+        const extraPosnet = p.subdetalle_posnet
+            ? `<br><small class="text-primary">${p.subdetalle_posnet}</small>`
+            : '';
+        tbody.innerHTML += `<tr><td>${p.caja_nombre}</td><td>${p.detalle}${extraPosnet}</td><td class="text-end fw-bold">$${p.monto.toFixed(2)}</td><td class="text-end"><button class="btn btn-sm text-danger" onclick="bolsaCobros.splice(${index},1);dibujarBolsa()">×</button></td></tr>`;
     });
     document.getElementById('label_total_cobro').innerText = `$${total.toFixed(2)}`;
 }
@@ -629,11 +733,13 @@ async function confirmarCobranzaFinal() {
     // Armamos la lista de conciliaciones con montos específicos
     const conciliaciones = [];
     document.querySelectorAll('.chk-venta:checked').forEach(cb => {
-        const montoImputar = document.getElementById('monto_imputar' + cb.value).value;
-        conciliaciones.push({
-            venta_id: cb.value,
-            monto_aplicado: parseFloat(montoImputar)
-        });
+        const montoImputar = parseFloat(document.getElementById('monto_imputar' + cb.value).value) || 0;
+        if (montoImputar > 0) {
+            conciliaciones.push({
+                venta_id: cb.value,
+                monto_aplicado: montoImputar
+            });
+        }
     });
 
     const response = await fetch(`/admin/cta-cte/pago-compuesto/{{ cliente.id }}`, {

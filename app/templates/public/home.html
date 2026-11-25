@@ -3,120 +3,847 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vacan Radiadores - Potencia en Enfriamiento</title>
+    <title>{% block title %}Vacan Radiadores — Sistemas de Enfriamiento Automotor{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <style>
-        :root { --v-blue: #0f172a; --v-pink: #ff007f; }
-        body { background-color: var(--v-blue); color: white; font-family: 'Roboto', sans-serif; }
-        
-        .navbar { background: rgba(15, 23, 42, 0.95); border-bottom: 2px solid var(--v-pink); z-index: 1000; }
-        
-        .hero-section { 
-            background: linear-gradient(rgba(15,23,42,0.7), rgba(15,23,42,0.7)), url('https://images.unsplash.com/photo-1486006396113-ad7302ff172c?auto=format&fit=crop&w=1600&q=80');
-            background-size: cover; background-position: center; padding: 150px 0;
+        :root {
+            --v-bg: #080c16;
+            --v-surface: #0f1626;
+            --v-surface-2: #151e33;
+            --v-border: rgba(148, 163, 184, 0.14);
+            --v-border-strong: rgba(148, 163, 184, 0.26);
+            --v-text: #f8fafc;
+            --v-muted: #94a3b8;
+            --v-pink: #ff007f;
+            --v-pink-hover: #d6006b;
+            --v-pink-soft: rgba(255, 0, 127, 0.12);
+            --v-whatsapp: #22c55e;
+            --v-font-display: 'Barlow Condensed', sans-serif;
+            --v-font-body: 'Plus Jakarta Sans', sans-serif;
+            --v-font-mono: 'JetBrains Mono', monospace;
         }
-        
-        .text-neon { color: var(--v-pink); text-shadow: 0 0 10px var(--v-pink); }
-        
-        .btn-neon { 
-            background-color: var(--v-pink); 
-            color: white; 
-            font-weight: bold; 
-            border: none; 
-            padding: 12px 30px; 
-            box-shadow: 0 0 20px rgba(255, 0, 127, 0.4); 
-            transition: 0.3s;
+
+        * { box-sizing: border-box; }
+
+        html {
+            scroll-behavior: smooth;
         }
-        .btn-neon:hover { background-color: #d4006a; color: white; transform: scale(1.05); }
 
-        .card-product { background: #1e293b; border: 1px solid #334155; transition: 0.3s; border-radius: 15px; overflow: hidden; }
-        .card-product:hover { border-color: var(--v-pink); transform: translateY(-10px); }
+        body {
+            background-color: var(--v-bg);
+            color: var(--v-text);
+            font-family: var(--v-font-body);
+            line-height: 1.6;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
 
-        /* BOTÓN FLOTANTE WHATSAPP */
-        .btn-wsp-float {
-            position: fixed;
-            width: 60px;
-            height: 60px;
-            bottom: 40px;
-            right: 40px;
-            background-color: #25d366;
-            color: #FFF;
-            border-radius: 50px;
-            text-align: center;
-            font-size: 35px;
-            box-shadow: 2px 2px 10px rgba(0,0,0,0.5);
-            z-index: 100;
+        h1, h2, h3, .font-display {
+            font-family: var(--v-font-display);
+            letter-spacing: 0.01em;
+            text-wrap: balance;
+        }
+
+        .font-mono-tabular {
+            font-family: var(--v-font-mono);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* =====================================================
+           TOP BAR (3 ZONAS LIMPIAS EN UNA SOLA LÍNEA)
+           ===================================================== */
+        .vacan-navbar {
+            background: rgba(8, 12, 22, 0.88);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-bottom: 1px solid var(--v-border);
+            padding: 0.75rem 0;
+            z-index: 1030;
+        }
+
+        .vacan-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.75rem;
+            text-decoration: none;
+            color: var(--v-text);
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .vacan-brand img {
+            height: 40px;
+            width: auto;
+            border-radius: 6px;
+            object-fit: cover;
+        }
+
+        .vacan-brand-wordmark {
+            font-family: var(--v-font-display);
+            font-weight: 800;
+            font-size: 1.65rem;
+            letter-spacing: 0.08em;
+            color: var(--v-text);
+            line-height: 1;
+        }
+
+        .vacan-nav-links {
+            display: flex;
+            align-items: center;
+            gap: 2rem;
+        }
+
+        .vacan-nav-link {
+            color: var(--v-muted);
+            text-decoration: none;
+            font-size: 0.92rem;
+            font-weight: 600;
+            white-space: nowrap;
+            flex-shrink: 0;
+            padding: 0.25rem 0;
+            position: relative;
+            transition: color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .vacan-nav-link::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            bottom: -2px;
+            width: 100%;
+            height: 2px;
+            background: var(--v-pink);
+            transform: scaleX(0);
+            transform-origin: left;
+            transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .vacan-nav-link:hover,
+        .vacan-nav-link:focus-visible {
+            color: var(--v-text);
+        }
+
+        .vacan-nav-link:hover::after {
+            transform: scaleX(1);
+        }
+
+        .btn-vacan-primary {
+            background-color: var(--v-pink);
+            color: #ffffff;
+            border: 1px solid var(--v-pink);
+            font-weight: 600;
+            font-size: 0.92rem;
+            padding: 0.65rem 1.4rem;
+            border-radius: 8px;
+            white-space: nowrap;
+            flex-shrink: 0;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .btn-vacan-primary:hover,
+        .btn-vacan-primary:focus-visible {
+            background-color: var(--v-pink-hover);
+            border-color: var(--v-pink-hover);
+            color: #ffffff;
+            transform: translateY(-1px);
+        }
+
+        .btn-vacan-ghost {
+            background-color: rgba(255, 255, 255, 0.04);
+            color: var(--v-text);
+            border: 1px solid var(--v-border-strong);
+            font-weight: 600;
+            font-size: 0.9rem;
+            padding: 0.55rem 1.15rem;
+            border-radius: 8px;
+            white-space: nowrap;
+            flex-shrink: 0;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+        }
+
+        .btn-vacan-ghost:hover,
+        .btn-vacan-ghost:focus-visible {
+            background-color: rgba(255, 255, 255, 0.09);
+            border-color: rgba(248, 250, 252, 0.45);
+            color: #ffffff;
+        }
+
+        .text-accent { color: var(--v-pink); }
+
+        /* =====================================================
+           HERO INDUSTRIAL DE ALTO IMPACTO
+           ===================================================== */
+        .hero-vacan {
+            position: relative;
+            padding-top: 120px;
+            padding-bottom: 72px;
+            background:
+                radial-gradient(800px 420px at 78% 22%, rgba(255, 0, 127, 0.11), transparent 65%),
+                radial-gradient(700px 480px at 15% 10%, rgba(56, 189, 248, 0.07), transparent 60%),
+                var(--v-bg);
+            border-bottom: 1px solid var(--v-border);
+        }
+
+        .hero-grid-bg {
+            position: absolute;
+            inset: 0;
+            background-image:
+                linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+            background-size: 48px 48px;
+            mask-image: radial-gradient(ellipse at center, black 40%, transparent 85%);
+            -webkit-mask-image: radial-gradient(ellipse at center, black 40%, transparent 85%);
+            pointer-events: none;
+        }
+
+        .hero-kicker {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--v-muted);
+            letter-spacing: 0.04em;
+            margin-bottom: 0.9rem;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+
+        .hero-title {
+            font-size: clamp(2.75rem, 5.2vw, 4.5rem);
+            font-weight: 800;
+            line-height: 0.98;
+            color: #ffffff;
+            margin-bottom: 1.25rem;
+        }
+
+        .hero-lead {
+            font-size: 1.08rem;
+            color: var(--v-muted);
+            max-width: 54ch;
+            margin-bottom: 2rem;
+        }
+
+        /* BUSCADOR DIRECTO INTEGRADO EN HERO */
+        .hero-search-form {
+            background: var(--v-surface);
+            border: 1px solid var(--v-border-strong);
+            border-radius: 10px;
+            padding: 0.45rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            max-width: 600px;
+            transition: border-color 180ms ease;
+        }
+
+        .hero-search-form:focus-within {
+            border-color: var(--v-pink);
+        }
+
+        .hero-search-input {
+            background: transparent;
+            border: none;
+            color: #ffffff;
+            font-size: 0.98rem;
+            padding: 0.65rem 0.75rem;
+            width: 100%;
+            outline: none;
+        }
+
+        .hero-search-input::placeholder {
+            color: #64748b;
+        }
+
+        .hero-quick-links {
+            margin-top: 1rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem 0.9rem;
+            font-size: 0.84rem;
+            color: var(--v-muted);
+        }
+
+        .hero-quick-link {
+            color: #cbd5e1;
+            text-decoration: none;
+            transition: color 150ms ease;
+        }
+
+        .hero-quick-link:hover {
+            color: var(--v-pink);
+        }
+
+        /* PANEL TÉCNICO DERECHO EN HERO */
+        .hero-engineering-panel {
+            background: linear-gradient(160deg, var(--v-surface-2) 0%, var(--v-surface) 100%);
+            border: 1px solid var(--v-border-strong);
+            border-radius: 14px;
+            padding: 1.75rem;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hero-svg-stage {
+            position: relative;
             display: flex;
             align-items: center;
             justify-content: center;
-            text-decoration: none;
-            transition: 0.3s;
-        }
-        .btn-wsp-float:hover {
-            transform: scale(1.1);
-            color: white;
-            background-color: #128c7e;
+            padding: 1.25rem 0;
         }
 
-        .section-cta { background: #1e293b; padding: 60px 0; border-radius: 20px; margin-top: 50px; }
+        .hero-panel-footer {
+            border-top: 1px solid var(--v-border);
+            padding-top: 1.15rem;
+            margin-top: 0.75rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        /* TIRA DE MÉTRICAS (4 COLUMNAS) */
+        .metrics-strip {
+            margin-top: 3rem;
+            border-top: 1px solid var(--v-border);
+            padding-top: 2rem;
+        }
+
+        .metric-item {
+            padding-right: 1rem;
+        }
+
+        .metric-value {
+            font-family: var(--v-font-display);
+            font-size: 2.1rem;
+            font-weight: 800;
+            line-height: 1;
+            color: #ffffff;
+        }
+
+        .metric-label {
+            font-size: 0.84rem;
+            color: var(--v-muted);
+            margin-top: 0.35rem;
+        }
+
+        /* =====================================================
+           TARJETAS DE PRODUCTO UNIFORMES
+           ===================================================== */
+        .section-space {
+            padding: 76px 0;
+        }
+
+        .section-heading {
+            font-size: clamp(2rem, 3.2vw, 2.75rem);
+            font-weight: 800;
+            line-height: 1.05;
+            color: #ffffff;
+        }
+
+        .product-card {
+            background: var(--v-surface);
+            border: 1px solid var(--v-border);
+            border-radius: 12px;
+            overflow: hidden;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease;
+        }
+
+        .product-card:hover {
+            transform: translateY(-4px);
+            border-color: rgba(255, 0, 127, 0.55);
+        }
+
+        .product-visual {
+            background: radial-gradient(circle at 50% 45%, rgba(255, 0, 127, 0.08), transparent 70%), #0b1120;
+            border-bottom: 1px solid var(--v-border);
+            aspect-ratio: 4 / 3;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            position: relative;
+        }
+
+        .product-visual svg {
+            width: 100%;
+            max-width: 170px;
+            height: auto;
+            transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .product-card:hover .product-visual svg {
+            transform: scale(1.04);
+        }
+
+        .product-body {
+            padding: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+        }
+
+        .product-meta-line {
+            font-size: 0.78rem;
+            color: var(--v-muted);
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .product-title {
+            font-family: var(--v-font-body);
+            font-size: 1rem;
+            font-weight: 600;
+            color: #ffffff;
+            line-height: 1.35;
+            margin-bottom: 0.85rem;
+        }
+
+        .product-price-row {
+            margin-top: auto;
+            padding-top: 1rem;
+            border-top: 1px solid var(--v-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+        }
+
+        .product-price {
+            font-family: var(--v-font-mono);
+            font-variant-numeric: tabular-nums;
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .btn-whatsapp-card {
+            background-color: rgba(34, 197, 94, 0.14);
+            color: #4ade80;
+            border: 1px solid rgba(34, 197, 94, 0.35);
+            font-size: 0.84rem;
+            font-weight: 600;
+            padding: 0.48rem 0.9rem;
+            border-radius: 7px;
+            white-space: nowrap;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+        }
+
+        .btn-whatsapp-card:hover {
+            background-color: #16a34a;
+            border-color: #16a34a;
+            color: #ffffff;
+        }
+
+        /* =====================================================
+           LÍNEAS DE ESPECIALIDAD (ASIMÉTRICO / EDITORIAL)
+           ===================================================== */
+        .specialty-card {
+            background: var(--v-surface);
+            border: 1px solid var(--v-border);
+            border-radius: 12px;
+            padding: 1.75rem;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            text-decoration: none;
+            color: inherit;
+            transition: border-color 180ms ease, transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .specialty-card:hover {
+            border-color: var(--v-pink);
+            transform: translateY(-3px);
+            color: inherit;
+        }
+
+        .specialty-index {
+            font-family: var(--v-font-mono);
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--v-pink);
+            margin-bottom: 0.75rem;
+        }
+
+        .specialty-title {
+            font-family: var(--v-font-display);
+            font-size: 1.65rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 0.5rem;
+        }
+
+        .specialty-desc {
+            font-size: 0.92rem;
+            color: var(--v-muted);
+            margin-bottom: 1.25rem;
+        }
+
+        .specialty-cta {
+            font-size: 0.86rem;
+            font-weight: 600;
+            color: #e2e8f0;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .specialty-card:hover .specialty-cta {
+            color: var(--v-pink);
+        }
+
+        /* =====================================================
+           CTA ASESORAMIENTO ESPECIALIZADO
+           ===================================================== */
+        .cta-band {
+            background: linear-gradient(135deg, var(--v-surface-2) 0%, #0d1322 100%);
+            border: 1px solid var(--v-border-strong);
+            border-radius: 14px;
+            padding: 3rem 2.25rem;
+        }
+
+        /* =====================================================
+           FOOTER Y BOTÓN WHATSAPP FLOTANTE
+           ===================================================== */
+        .vacan-footer {
+            border-top: 1px solid var(--v-border);
+            background: #060911;
+            padding: 3rem 0 2.25rem;
+            margin-top: 4rem;
+        }
+
+        .btn-wsp-float {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            height: 52px;
+            padding: 0 1.15rem;
+            background-color: #16a34a;
+            color: #ffffff;
+            border-radius: 999px;
+            font-weight: 600;
+            font-size: 0.92rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            text-decoration: none;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+            z-index: 1020;
+            transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease;
+        }
+
+        .btn-wsp-float:hover {
+            background-color: #15803d;
+            color: #ffffff;
+            transform: translateY(-2px);
+        }
+
+        @media (max-width: 767.98px) {
+            .hero-vacan {
+                padding-top: 96px;
+                padding-bottom: 48px;
+            }
+            .hero-search-form {
+                flex-direction: column;
+                align-items: stretch;
+                padding: 0.6rem;
+            }
+            .btn-wsp-float span {
+                display: none;
+            }
+            .btn-wsp-float {
+                width: 52px;
+                padding: 0;
+                justify-content: center;
+                bottom: 18px;
+                right: 18px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * {
+                transition-duration: 0.01ms !important;
+                animation-duration: 0.01ms !important;
+            }
+        }
     </style>
 </head>
 <body>
 
-<nav class="navbar navbar-expand-lg navbar-dark fixed-top shadow">
-    <div class="container">
-        <a class="navbar-brand fw-bold d-flex align-items-center" style="font-family: 'Orbitron';" href="/">
-            <img src="{{ url_for('static', filename='img/Logo.jpg') }}" height="45" alt="Vacan" class="me-2"> 
-            VACAN
+<!-- TOP BAR: 3 ZONAS LIMPIAS -->
+<nav class="navbar navbar-expand-lg navbar-dark fixed-top vacan-navbar">
+    <div class="container d-flex align-items-center justify-content-between gap-4">
+        <!-- ZONA 1: MARCA -->
+        <a class="vacan-brand" href="/">
+            <img src="{{ url_for('static', filename='img/Logo.jpg') }}"
+                 alt="Vacan Radiadores"
+                 onerror="this.style.display='none'">
+            <span class="vacan-brand-wordmark">VACAN</span>
         </a>
-        <div class="ms-auto d-flex align-items-center">
-            <a href="{{ url_for('main.catalogo_publico') }}" class="btn btn-outline-light me-3 d-none d-md-block">VER CATÁLOGO</a>
-            <a href="{{ url_for('auth.login') }}" class="btn btn-sm btn-dark border-secondary">
-                <i class="bi bi-person-lock"></i> Staff
+
+        <!-- ZONA 2: NAVEGACIÓN PRINCIPAL -->
+        <div class="vacan-nav-links d-none d-lg-flex">
+            <a href="/" class="vacan-nav-link">Inicio</a>
+            <a href="{{ url_for('main.catalogo_publico') }}" class="vacan-nav-link">Catálogo</a>
+            <a href="/#lineas" class="vacan-nav-link">Líneas</a>
+            <a href="/#asesoramiento" class="vacan-nav-link">Asesoramiento</a>
+        </div>
+
+        <!-- ZONA 3: ACCIÓN PRINCIPAL -->
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+            <a href="{{ url_for('main.catalogo_publico') }}" class="btn-vacan-ghost d-lg-none">
+                <i class="bi bi-search"></i> Catálogo
+            </a>
+            <a href="{{ url_for('auth.login') }}" class="btn-vacan-ghost">
+                <i class="bi bi-shield-lock"></i> Staff
             </a>
         </div>
     </div>
 </nav>
 
-<!-- SECCIÓN HERO -->
-<header class="hero-section text-center">
-    <div class="container">
-        <h1 class="display-2 fw-bold mb-3">Sistemas de <span class="text-neon">Enfriamiento</span></h1>
-        <p class="lead mb-5 fs-3 text-light">Distribución de Radiadores, Condensadores y Accesorios de alta performance.</p>
-        <div class="d-flex justify-content-center gap-3">
-            <a href="{{ url_for('main.catalogo_publico') }}" class="btn btn-neon btn-lg px-5">BUSCAR MI REPUESTO</a>
+{% block content %}
+<!-- SECCIÓN 1: HERO + BUSCADOR DIRECTO + MÉTRICAS -->
+<header class="hero-vacan">
+    <div class="hero-grid-bg" aria-hidden="true"></div>
+    <div class="container position-relative">
+        <div class="row g-4 align-items-stretch">
+            <!-- COLUMNA IZQUIERDA: PROPUESTA + BUSCADOR -->
+            <div class="col-lg-7 d-flex flex-column justify-content-center">
+                <div class="hero-kicker">
+                    <span>Distribución Nacional</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Pergamino - Junin, Bs As, Argentina</span>
+                </div>
+
+                <h1 class="hero-title">
+                    Sistemas de <span class="text-accent">Enfriamiento</span> para cada vehículo.
+                </h1>
+
+                <p class="hero-lead">
+                    Radiadores, condensadores, intercoolers y electroventiladores con stock real para autos, pick-ups y línea pesada. Consultá disponibilidad y precio al instante.
+                </p>
+
+                <form action="{{ url_for('main.catalogo_publico') }}" method="GET" class="hero-search-form">
+                    <i class="bi bi-search text-secondary ms-2 d-none d-md-inline" aria-hidden="true"></i>
+                    <input type="text"
+                           name="q"
+                           class="hero-search-input"
+                           placeholder="Buscá por vehículo, marca o código (Ej: Hilux, Amarok, Kangoo...)"
+                           aria-label="Buscar repuesto por vehículo o código">
+                    <button type="submit" class="btn-vacan-primary">
+                        Buscar repuesto
+                    </button>
+                </form>
+
+                <div class="hero-quick-links">
+                    <span class="text-secondary">Búsquedas frecuentes:</span>
+                    <a href="{{ url_for('main.catalogo_publico', q='Hilux') }}" class="hero-quick-link">Toyota Hilux</a>
+                    <span aria-hidden="true">·</span>
+                    <a href="{{ url_for('main.catalogo_publico', q='Amarok') }}" class="hero-quick-link">VW Amarok</a>
+                    <span aria-hidden="true">·</span>
+                    <a href="{{ url_for('main.catalogo_publico', q='Ranger') }}" class="hero-quick-link">Ford Ranger</a>
+                    <span aria-hidden="true">·</span>
+                    <a href="{{ url_for('main.catalogo_publico', q='S10') }}" class="hero-quick-link">Chevrolet S10</a>
+                </div>
+            </div>
+
+            <!-- COLUMNA DERECHA: PANEL TÉCNICO DE INGENIERÍA -->
+            <div class="col-lg-5">
+                <div class="hero-engineering-panel">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="small fw-semibold text-secondary">Ingeniería Térmica Automotor</span>
+                        <span class="font-mono-tabular small text-accent fw-bold">OEM / AFTERMARKET</span>
+                    </div>
+
+                    <div class="hero-svg-stage" aria-hidden="true">
+                        <!-- ILUSTRACIÓN VECTORIAL PRECISA DE RADIADOR DE ALUMINIO -->
+                        <svg viewBox="0 0 360 230" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%; max-width:340px;">
+                            <defs>
+                                <linearGradient id="coreMetal" x1="0" y1="0" x2="1" y2="1">
+                                    <stop offset="0%" stop-color="#334155"/>
+                                    <stop offset="50%" stop-color="#1e293b"/>
+                                    <stop offset="100%" stop-color="#0f172a"/>
+                                </linearGradient>
+                                <linearGradient id="tankAccent" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stop-color="#475569"/>
+                                    <stop offset="100%" stop-color="#1e293b"/>
+                                </linearGradient>
+                            </defs>
+                            <!-- Marco principal -->
+                            <rect x="34" y="34" width="292" height="162" rx="10" fill="url(#coreMetal)" stroke="#475569" stroke-width="2"/>
+                            <!-- Tanque izquierdo y derecho -->
+                            <rect x="26" y="28" width="32" height="174" rx="6" fill="url(#tankAccent)" stroke="#64748b" stroke-width="1.5"/>
+                            <rect x="302" y="28" width="32" height="174" rx="6" fill="url(#tankAccent)" stroke="#64748b" stroke-width="1.5"/>
+                            <!-- Tapa superior y boca de manguera -->
+                            <rect x="32" y="16" width="20" height="12" rx="3" fill="#ff007f"/>
+                            <rect x="8" y="64" width="18" height="22" rx="4" fill="#334155" stroke="#64748b" stroke-width="1.5"/>
+                            <rect x="334" y="146" width="18" height="22" rx="4" fill="#334155" stroke="#64748b" stroke-width="1.5"/>
+                            <!-- Aletas de enfriamiento del panel -->
+                            <g stroke="#64748b" stroke-width="1.2" opacity="0.72">
+                                <line x1="68" y1="48" x2="292" y2="48"/>
+                                <line x1="68" y1="60" x2="292" y2="60"/>
+                                <line x1="68" y1="72" x2="292" y2="72"/>
+                                <line x1="68" y1="84" x2="292" y2="84"/>
+                                <line x1="68" y1="96" x2="292" y2="96"/>
+                                <line x1="68" y1="108" x2="292" y2="108"/>
+                                <line x1="68" y1="120" x2="292" y2="120"/>
+                                <line x1="68" y1="132" x2="292" y2="132"/>
+                                <line x1="68" y1="144" x2="292" y2="144"/>
+                                <line x1="68" y1="156" x2="292" y2="156"/>
+                                <line x1="68" y1="168" x2="292" y2="168"/>
+                                <line x1="68" y1="180" x2="292" y2="180"/>
+                            </g>
+                            <!-- Conductos verticales internos -->
+                            <g stroke="#94a3b8" stroke-width="1" opacity="0.32">
+                                <line x1="92" y1="42" x2="92" y2="188"/>
+                                <line x1="124" y1="42" x2="124" y2="188"/>
+                                <line x1="156" y1="42" x2="156" y2="188"/>
+                                <line x1="188" y1="42" x2="188" y2="188"/>
+                                <line x1="220" y1="42" x2="220" y2="188"/>
+                                <line x1="252" y1="42" x2="252" y2="188"/>
+                                <line x1="278" y1="42" x2="278" y2="188"/>
+                            </g>
+                            <!-- Detalle flujo térmico -->
+                            <path d="M84 115 H276" stroke="#ff007f" stroke-width="2" stroke-dasharray="6 6" opacity="0.85"/>
+                            <circle cx="180" cy="115" r="24" stroke="#ff007f" stroke-width="1.5" fill="rgba(255,0,127,0.08)"/>
+                            <path d="M174 106 L186 115 L174 124" stroke="#ff007f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+
+                    <div class="hero-panel-footer">
+                        <div>
+                            <div class="fw-semibold text-white">Asesoramiento por WhatsApp</div>
+                            <div class="small text-secondary">Validamos compatibilidad exacta por modelo y motor.</div>
+                        </div>
+                        <a href="https://wa.me/{{ whatsapp }}?text=Hola%20Vacan!%20Necesito%20consultar%20por%20un%20repuesto."
+                           target="_blank"
+                           class="btn-vacan-primary">
+                            <i class="bi bi-whatsapp"></i> Consultar
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TIRA DE 4 MÉTRICAS REALES -->
+        <div class="metrics-strip">
+            <div class="row g-4">
+                <div class="col-6 col-md-3 metric-item">
+                    <div class="metric-value tabular-nums">+10.000</div>
+                    <div class="metric-label">Referencias en catálogo y red de distribución</div>
+                </div>
+                <div class="col-6 col-md-3 metric-item">
+                    <div class="metric-value tabular-nums">24 hs</div>
+                    <div class="metric-label">Despacho ágil a todo el país desde Santa Fe</div>
+                </div>
+                <div class="col-6 col-md-3 metric-item">
+                    <div class="metric-value tabular-nums">100%</div>
+                    <div class="metric-label">Repuestos controlados con garantía técnica</div>
+                </div>
+                <div class="col-6 col-md-3 metric-item">
+                    <div class="metric-value tabular-nums">Directo</div>
+                    <div class="metric-label">Atención personalizada para talleres y particulares</div>
+                </div>
+            </div>
         </div>
     </div>
 </header>
 
-<!-- SECCIÓN DESTACADOS -->
-<section class="py-5 mt-5">
+<!-- SECCIÓN 2: DESTACADOS EN STOCK -->
+<section class="section-space">
     <div class="container">
-        <div class="d-flex justify-content-between align-items-end mb-5">
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-5">
             <div>
-                <h2 class="fw-bold mb-0">Lo más buscado en <span class="text-neon">Stock</span></h2>
-                <p class="text-secondary mb-0">Ingresos recientes a nuestro centro de distribución.</p>
+                <h2 class="section-heading mb-1">Lo más buscado en <span class="text-accent">Stock</span></h2>
+                <p class="text-secondary mb-0">Ingresos recientes disponibles para entrega inmediata.</p>
             </div>
-            <a href="{{ url_for('main.catalogo_publico') }}" class="text-neon text-decoration-none fw-bold">Ver todos →</a>
+            <a href="{{ url_for('main.catalogo_publico') }}" class="btn-vacan-ghost">
+                Ver catálogo completo <i class="bi bi-arrow-right"></i>
+            </a>
         </div>
-        
+
         <div class="row g-4">
             {% for r in destacados %}
-            <div class="col-md-6 col-lg-3">
-                <div class="card card-product h-100 p-3">
-                    <img src="https://via.placeholder.com/300x220/1e293b/ff007f?text=Radiador+Vacan" class="card-img-top rounded mb-3" alt="{{ r.nombre }}">
-                    <div class="card-body text-center d-flex flex-column">
-                        <h5 class="fw-bold text-white mb-2">{{ r.nombre }}</h5>
-                        <p class="text-neon fw-bold h4 mb-4">${{ "{:,.2f}".format(r.precio) }}</p>
-                        <div class="mt-auto">
-                            <!-- Botón WhatsApp Dinámico -->
-                            <a href="https://wa.me/{{ whatsapp }}?text=Hola%20Vacan!%20Vengo%20desde%20la%20web.%20Quiero%20consultar%20stock%20del%20radiador:%20{{ r.nombre|urlencode }}" 
-                               target="_blank" class="btn btn-sm btn-outline-light w-100 py-2 fw-bold">
-                                <i class="bi bi-whatsapp"></i> CONSULTAR AHORA
+            <div class="col-sm-6 col-lg-3">
+                <article class="product-card">
+                    <div class="product-visual" aria-hidden="true">
+                        <svg viewBox="0 0 180 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <rect x="20" y="18" width="140" height="84" rx="6" fill="#131c31" stroke="#334155" stroke-width="1.5"/>
+                            <rect x="14" y="14" width="18" height="92" rx="4" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
+                            <rect x="148" y="14" width="18" height="92" rx="4" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
+                            <rect x="18" y="7" width="11" height="7" rx="2" fill="#ff007f"/>
+                            <g stroke="#475569" stroke-width="1">
+                                <line x1="38" y1="30" x2="142" y2="30"/>
+                                <line x1="38" y1="42" x2="142" y2="42"/>
+                                <line x1="38" y1="54" x2="142" y2="54"/>
+                                <line x1="38" y1="66" x2="142" y2="66"/>
+                                <line x1="38" y1="78" x2="142" y2="78"/>
+                                <line x1="38" y1="90" x2="142" y2="90"/>
+                            </g>
+                        </svg>
+                    </div>
+
+                    <div class="product-body">
+                        <div class="product-meta-line">
+                            {% if r.sku is defined and r.sku %}
+                                <span class="font-mono-tabular text-accent fw-bold">{{ r.sku }}</span>
+                                <span aria-hidden="true">·</span>
+                            {% endif %}
+                            <span>Disponible en stock</span>
+                        </div>
+
+                        <h3 class="product-title">{{ r.nombre }}</h3>
+
+                        <div class="product-price-row">
+                            <div>
+                                <div class="small text-secondary" style="font-size: 0.72rem;">Contado</div>
+                                <div class="product-price">${{ "{:,.2f}".format(r.precio) }}</div>
+                            </div>
+                            <a href="https://wa.me/{{ whatsapp }}?text=Hola%20Vacan!%20Vengo%20desde%20la%20web.%20Quiero%20consultar%20stock%20del%20repuesto:%20{{ r.nombre|urlencode }}"
+                               target="_blank"
+                               class="btn-whatsapp-card">
+                                <i class="bi bi-whatsapp"></i> Consultar
                             </a>
                         </div>
                     </div>
+                </article>
+            </div>
+            {% else %}
+            <div class="col-12">
+                <div class="p-5 text-center rounded-3 border" style="border-color: var(--v-border) !important; background: var(--v-surface);">
+                    <p class="text-secondary mb-3">Explorá todos nuestros productos disponibles desde el catálogo interactivo.</p>
+                    <a href="{{ url_for('main.catalogo_publico') }}" class="btn-vacan-primary">Ir al Catálogo</a>
                 </div>
             </div>
             {% endfor %}
@@ -124,39 +851,124 @@
     </div>
 </section>
 
-<!-- SECCIÓN CONSULTA FUERA DE STOCK (Nuevo) -->
-<section class="container">
-    <div class="section-cta text-center shadow-lg border border-secondary">
-        <div class="row justify-content-center">
-            <div class="col-md-8">
-                <h2 class="fw-bold mb-3">¿No encontrás lo que buscás?</h2>
-                <p class="lead text-secondary mb-4">Trabajamos con más de 10.000 repuestos. Si no está en el catálogo, te lo conseguimos en 24hs.</p>
-                <a href="https://wa.me/{{ whatsapp }}?text=Hola%20Vacan!%20Busco%20un%20repuesto%20que%20no%20encontré%20en%20la%20web.%20¿Me%20podrían%20asesorar?" 
-                   target="_blank" class="btn btn-success btn-lg px-5 fw-bold shadow">
-                    <i class="bi bi-whatsapp"></i> CONSULTA ESPECIALIZADA
+<!-- SECCIÓN 3: LÍNEAS DE ESPECIALIDAD -->
+<section id="lineas" class="section-space pt-0">
+    <div class="container">
+        <div class="mb-4">
+            <h2 class="section-heading mb-1">Líneas de <span class="text-accent">Especialidad</span></h2>
+            <p class="text-secondary mb-0">Seleccioná la categoría para filtrar repuestos compatibles en nuestro stock.</p>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-md-6 col-lg-7">
+                <a href="{{ url_for('main.catalogo_publico', q='Radiador') }}" class="specialty-card">
+                    <div>
+                        <div class="specialty-index">01. Refrigeración de Motor</div>
+                        <h3 class="specialty-title">Radiadores de Agua y Paneles</h3>
+                        <p class="specialty-desc mb-0">Líneas livianas, utilitarios, pick-ups y transporte pesado en aluminio soldado y cobre-bronce de alta disipación.</p>
+                    </div>
+                    <div class="specialty-cta mt-4">
+                        Explorar radiadores <i class="bi bi-arrow-right"></i>
+                    </div>
+                </a>
+            </div>
+            <div class="col-md-6 col-lg-5">
+                <a href="{{ url_for('main.catalogo_publico', q='Condensador') }}" class="specialty-card">
+                    <div>
+                        <div class="specialty-index">02. Climatización</div>
+                        <h3 class="specialty-title">Condensadores A/A</h3>
+                        <p class="specialty-desc mb-0">Equipos de aire acondicionado automotor con ajuste exacto de fábrica y máxima transferencia térmica.</p>
+                    </div>
+                    <div class="specialty-cta mt-4">
+                        Explorar condensadores <i class="bi bi-arrow-right"></i>
+                    </div>
+                </a>
+            </div>
+            <div class="col-md-6 col-lg-5">
+                <a href="{{ url_for('main.catalogo_publico', q='Intercooler') }}" class="specialty-card">
+                    <div>
+                        <div class="specialty-index">03. Sobrealimentación</div>
+                        <h3 class="specialty-title">Intercoolers Turbo</h3>
+                        <p class="specialty-desc mb-0">Enfriadores de aire de admisión reforzados para motores diésel y nafteros de alta presión.</p>
+                    </div>
+                    <div class="specialty-cta mt-4">
+                        Explorar intercoolers <i class="bi bi-arrow-right"></i>
+                    </div>
+                </a>
+            </div>
+            <div class="col-md-6 col-lg-7">
+                <a href="{{ url_for('main.catalogo_publico', q='Electro') }}" class="specialty-card">
+                    <div>
+                        <div class="specialty-index">04. Accesorios y Caudal</div>
+                        <h3 class="specialty-title">Electroventiladores, Calefactores, Distribución y Depósitos</h3>
+                        <p class="specialty-desc mb-0">Conjuntos completos de electroventilación, radiadores, kit de distribución, mangueras y depósitos recuperadores.</p>
+                    </div>
+                    <div class="specialty-cta mt-4">
+                        Explorar accesorios <i class="bi bi-arrow-right"></i>
+                    </div>
                 </a>
             </div>
         </div>
     </div>
 </section>
 
-<!-- FOOTER -->
-<footer class="py-5 border-top border-secondary mt-5 bg-dark">
-    <div class="container text-center text-secondary">
-        <img src="{{ url_for('static', filename='img/Logo.jpg') }}" height="60" class="mb-4" style="filter: brightness(0.8);">
-        <p class="mb-1">© 2024 <strong>Vacan Radiadores</strong> - San Fe, Argentina</p>
-        <p class="small">Distribución Nacional de Sistemas de Enfriamiento y Accesorios.</p>
-        <div class="fs-3 mt-4">
-            <a href="#" class="text-secondary mx-2"><i class="bi bi-instagram"></i></a>
-            <a href="#" class="text-secondary mx-2"><i class="bi bi-facebook"></i></a>
-            <a href="https://wa.me/{{ whatsapp }}" class="text-success mx-2"><i class="bi bi-whatsapp"></i></a>
+<!-- SECCIÓN 4: CTA ASESORAMIENTO FUERA DE STOCK -->
+<section id="asesoramiento" class="container pb-4">
+    <div class="cta-band">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-8">
+                <h2 class="section-heading mb-2">¿No encontrás el repuesto exacto?</h2>
+                <p class="text-secondary mb-0" style="max-width: 60ch;">
+                    Trabajamos con más de 10.000 referencias bajo pedido. Pasános modelo, año o número de chasis y te confirmamos disponibilidad y envío en el día.
+                </p>
+            </div>
+            <div class="col-lg-4 text-lg-end">
+                <a href="https://wa.me/{{ whatsapp }}?text=Hola%20Vacan!%20Busco%20un%20repuesto%20que%20no%20encontr%C3%A9%20en%20la%20web.%20%C2%BFMe%20podr%C3%ADan%20asesorar?"
+                   target="_blank"
+                   class="btn-vacan-primary px-4 py-3">
+                    <i class="bi bi-whatsapp"></i> Consulta Especializada
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+<!-- FOOTER LIMPIO -->
+<footer class="vacan-footer">
+    <div class="container">
+        <div class="row gy-4 align-items-center justify-content-between">
+            <div class="col-md-6 d-flex align-items-center gap-3">
+                <img src="{{ url_for('static', filename='img/Logo.jpg') }}"
+                     alt="Vacan Radiadores"
+                     height="44"
+                     style="border-radius: 6px;"
+                     onerror="this.style.display='none'">
+                <div>
+                    <div class="fw-bold text-white">Vacan Radiadores</div>
+                    <div class="small text-secondary">Pergamino y Junin, Bs As, Argentina · Distribución Nacional de Sistemas de Enfriamiento</div>
+                </div>
+            </div>
+
+            <div class="col-md-6 d-flex flex-wrap justify-content-md-end align-items-center gap-4">
+                <a href="/" class="text-secondary text-decoration-none small">Inicio</a>
+                <a href="{{ url_for('main.catalogo_publico') }}" class="text-secondary text-decoration-none small">Catálogo</a>
+                <a href="https://wa.me/{{ whatsapp }}" target="_blank" class="text-success text-decoration-none small fw-semibold">
+                    <i class="bi bi-whatsapp"></i> WhatsApp Directo
+                </a>
+            </div>
         </div>
     </div>
 </footer>
 
-<!-- BOTÓN FLOTANTE WHATSAPP (Acceso directo por consultas generales) -->
-<a href="https://wa.me/{{ whatsapp }}?text=Hola%20Vacan!%20Necesito%20asesoramiento%20sobre%20un%20repuesto." class="btn-wsp-float shadow-lg" target="_blank" title="Consultar por WhatsApp">
-    <i class="bi bi-whatsapp"></i>
+<!-- BOTÓN FLOTANTE WHATSAPP -->
+<a href="https://wa.me/{{ whatsapp }}?text=Hola%20Vacan!%20Necesito%20asesoramiento%20sobre%20un%20repuesto."
+   class="btn-wsp-float"
+   target="_blank"
+   title="Consultar por WhatsApp"
+   aria-label="Consultar por WhatsApp">
+    <i class="bi bi-whatsapp fs-5"></i>
+    <span>Consultar</span>
 </a>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>

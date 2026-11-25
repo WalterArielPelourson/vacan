@@ -47,6 +47,7 @@
         
         .table-items { min-height: 330px; }
         .table-totales td { padding: 4px 10px; font-size: 13px; }
+        .table-pagos-print td, .table-pagos-print th { padding: 4px 6px; font-size: 11px; }
 
         .footer-firmas { margin-top: 45px; }
         
@@ -118,8 +119,97 @@
                         <p class="small mb-0"><strong>Estado:</strong> <span class="badge bg-secondary">{{ doc.estado }}</span></p>
                     {% endif %}
                 {% else %}
+                    {% set movs_fin = movimientos_pago if movimientos_pago is defined else [] %}
+                    {% set cheques_asoc = cheques_venta if cheques_venta is defined else [] %}
+                    {% set cta_asoc = cta_cte_venta if cta_cte_venta is defined else [] %}
+                    {% set pagos_reg = pagos_venta if (pagos_venta is defined and pagos_venta) else (doc.pagos if (doc.pagos is defined and doc.pagos) else []) %}
+
+                    {% set fp_ns = namespace(lista=[], tiene_tarjeta=false, cuotas_tarjeta=1, recargo_tarjeta=0.0, total_real_tarjeta=0.0, tiene_cta_cte=false, tiene_cheque=false, tiene_transf=false) %}
+
+                    {% for p in pagos_reg %}
+                        {% set m_raw = (p.metodo or p.forma_pago or 'PAGO')|upper %}
+                        {% if 'CREDITO' in m_raw or 'CRÉDITO' in m_raw or m_raw == 'TARJETA' %}
+                            {% set fp_ns.tiene_tarjeta = true %}
+                            {% set c_val = p.cuotas if (p.cuotas is defined and p.cuotas and p.cuotas > 0) else 1 %}
+                            {% set rec_val = (p.interes if (p.interes is defined and p.interes) else 0) | float %}
+                            {% set monto_p_val = (p.monto or 0) | float %}
+                            {% set total_real_p = monto_p_val * (1 + (rec_val / 100.0)) %}
+                            {% set fp_ns.cuotas_tarjeta = c_val %}
+                            {% set fp_ns.recargo_tarjeta = rec_val %}
+                            {% set fp_ns.total_real_tarjeta = fp_ns.total_real_tarjeta + total_real_p %}
+                            {% set fp_ns.lista = fp_ns.lista + ['TARJETA DE CRÉDITO (' ~ c_val ~ ' cuota' ~ ('s' if c_val != 1 else '') ~ ')'] %}
+                        {% elif m_raw == 'TARJETA_DEBITO' %}
+                            {% set fp_ns.lista = fp_ns.lista + ['TARJETA DE DÉBITO'] %}
+                        {% elif m_raw == 'CTA_CTE' %}
+                            {% set fp_ns.tiene_cta_cte = true %}
+                            {% set fp_ns.lista = fp_ns.lista + ['CUENTA CORRIENTE'] %}
+                        {% elif 'CHEQUE' in m_raw %}
+                            {% set fp_ns.tiene_cheque = true %}
+                            {% set fp_ns.lista = fp_ns.lista + ['CHEQUE'] %}
+                        {% elif 'TRANSFERENCIA' in m_raw %}
+                            {% set fp_ns.tiene_transf = true %}
+                            {% set fp_ns.lista = fp_ns.lista + ['TRANSFERENCIA'] %}
+                        {% else %}
+                            {% set fp_ns.lista = fp_ns.lista + [m_raw|replace('_', ' ')] %}
+                        {% endif %}
+                    {% endfor %}
+
+                    {% if fp_ns.lista|length == 0 %}
+                        {% for mf in movs_fin %}
+                            {% set md = (mf.metodo_detalle or 'COBRO')|upper %}
+                            {% if 'CREDITO' in md or 'CRÉDITO' in md or 'TARJETA' in md %}
+                                {% if 'DEBITO' in md or 'DÉBITO' in md %}
+                                    {% set fp_ns.lista = fp_ns.lista + ['TARJETA DE DÉBITO'] %}
+                                {% else %}
+                                    {% set fp_ns.tiene_tarjeta = true %}
+                                    {% set fp_ns.lista = fp_ns.lista + [md|replace('_', ' ')] %}
+                                {% endif %}
+                            {% elif 'CHEQUE' in md %}
+                                {% set fp_ns.tiene_cheque = true %}
+                                {% set fp_ns.lista = fp_ns.lista + ['CHEQUE'] %}
+                            {% elif 'TRANSFERENCIA' in md %}
+                                {% set fp_ns.tiene_transf = true %}
+                                {% set fp_ns.lista = fp_ns.lista + ['TRANSFERENCIA'] %}
+                            {% else %}
+                                {% set fp_ns.lista = fp_ns.lista + [md|replace('_', ' ')] %}
+                            {% endif %}
+                        {% endfor %}
+                        {% for cc in cta_asoc %}
+                            {% set fp_ns.tiene_cta_cte = true %}
+                            {% set fp_ns.lista = fp_ns.lista + ['CUENTA CORRIENTE'] %}
+                        {% endfor %}
+                    {% endif %}
+
+                    {% set fp_resumen = fp_ns.lista|unique|join(' + ') %}
+                    {% if not fp_resumen and doc.metodo_pago is defined and doc.metodo_pago %}
+                        {% set fp_resumen = doc.metodo_pago|replace('_', ' ') %}
+                        {% if 'CREDITO' in fp_resumen|upper or 'CRÉDITO' in fp_resumen|upper or 'TARJETA' in fp_resumen|upper %}
+                            {% set fp_ns.tiene_tarjeta = true %}
+                        {% endif %}
+                        {% if 'CTA CTE' in fp_resumen|upper or 'CUENTA CORRIENTE' in fp_resumen|upper %}
+                            {% set fp_ns.tiene_cta_cte = true %}
+                        {% endif %}
+                    {% endif %}
+
+                    {% if fp_ns.lista|length > 1 %}
+                        {% set condicion_texto = 'Pago Mixto / Combinado' %}
+                    {% elif fp_ns.tiene_tarjeta %}
+                        {% set condicion_texto = 'Tarjeta de Crédito (' ~ fp_ns.cuotas_tarjeta ~ ' cuota' ~ ('s' if fp_ns.cuotas_tarjeta != 1 else '') ~ ')' %}
+                    {% elif fp_ns.tiene_cta_cte or (doc.plazo_pago and doc.plazo_pago > 0) %}
+                        {% set condicion_texto = ('Cuenta Corriente ' ~ doc.plazo_pago ~ ' días') if (doc.plazo_pago and doc.plazo_pago > 0) else 'Cuenta Corriente' %}
+                    {% elif fp_ns.tiene_cheque %}
+                        {% set condicion_texto = 'Valores / Cheque' %}
+                    {% elif fp_ns.tiene_transf %}
+                        {% set condicion_texto = 'Transferencia / Virtual' %}
+                    {% else %}
+                        {% set condicion_texto = 'Contado / Inmediato' %}
+                    {% endif %}
+
                     <p class="small text-muted mb-0">
-                        <strong>Condición:</strong> {{ ('Crédito ' ~ doc.plazo_pago ~ ' días') if (doc.plazo_pago and doc.plazo_pago > 0) else 'Contado / Inmediato' }}
+                        <strong>Condición:</strong> {{ condicion_texto }}
+                    </p>
+                    <p class="small text-dark mb-0">
+                        <strong>Forma de Pago:</strong> {{ fp_resumen if fp_resumen else 'Contado / A Confirmar' }}
                     </p>
                 {% endif %}
             </div>
@@ -202,6 +292,144 @@
         <div class="row mt-2">
             <!-- Izquierda: Información de Pago, Plazos y Observaciones -->
             <div class="col-7">
+                {% if not es_presupuesto %}
+                <div class="border border-dark p-2 bg-white mb-2">
+                    <div class="d-flex justify-content-between align-items-center border-bottom pb-1 mb-2">
+                        <span class="small fw-bold text-uppercase">Forma de Pago y Detalle</span>
+                        <span class="badge bg-dark text-white">
+                            {{ fp_resumen if fp_resumen else 'CONTADO' }}
+                        </span>
+                    </div>
+
+                    {% if pagos_reg and pagos_reg|length > 0 %}
+                        {% set pago_ns = namespace(total_real=0.0, tuvo_recargo_tc=false) %}
+                        <table class="table table-sm table-bordered mb-1 table-pagos-print">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Medio</th>
+                                    <th>Detalle / Cuotas / Recargo</th>
+                                    <th class="text-end">Valor Abonado</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for pago in pagos_reg %}
+                                    {% set m_raw = (pago.metodo or pago.forma_pago or 'PAGO')|upper %}
+                                    {% set es_tc = ('CREDITO' in m_raw or 'CRÉDITO' in m_raw or m_raw == 'TARJETA') %}
+                                    {% set c_pago = pago.cuotas if (pago.cuotas is defined and pago.cuotas and pago.cuotas > 0) else 1 %}
+                                    {% set rec_pct = (pago.interes if (pago.interes is defined and pago.interes) else 0) | float %}
+                                    {% set monto_base = (pago.monto or 0) | float %}
+                                    {% set monto_recargo_tc = monto_base * (rec_pct / 100.0) %}
+                                    {% set total_real_tc = monto_base + monto_recargo_tc %}
+                                    {% set valor_cuota_tc = total_real_tc / c_pago %}
+                                    {% set valor_fila_pagado = total_real_tc if es_tc else monto_base %}
+                                    {% set pago_ns.total_real = pago_ns.total_real + valor_fila_pagado %}
+                                    {% if es_tc and rec_pct > 0 %}
+                                        {% set pago_ns.tuvo_recargo_tc = true %}
+                                    {% endif %}
+                                    <tr>
+                                        <td class="fw-bold">
+                                            {% if es_tc %}
+                                                TARJETA DE CRÉDITO
+                                            {% elif m_raw == 'TARJETA_DEBITO' %}
+                                                TARJETA DE DÉBITO
+                                            {% elif m_raw == 'CTA_CTE' %}
+                                                CUENTA CORRIENTE
+                                            {% else %}
+                                                {{ m_raw|replace('_', ' ') }}
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if es_tc %}
+                                                <div>
+                                                    <strong>{{ c_pago }} cuota{{ 's' if c_pago != 1 else '' }} de ${{ "{:,.2f}".format(valor_cuota_tc) }}</strong>
+                                                </div>
+                                                <div>
+                                                    {% if rec_pct > 0 %}
+                                                        Recargo: <strong>{{ "{:g}".format(rec_pct) }}%</strong> (+${{ "{:,.2f}".format(monto_recargo_tc) }})
+                                                    {% else %}
+                                                        Sin recargo (0%)
+                                                    {% endif %}
+                                                    · Base remito: ${{ "{:,.2f}".format(monto_base) }}
+                                                </div>
+                                                {% if pago.banco %}
+                                                    <div class="text-muted">Destino: {{ pago.banco }}</div>
+                                                {% endif %}
+                                            {% elif pago.banco %}
+                                                {{ pago.banco }}
+                                            {% elif m_raw == 'CTA_CTE' %}
+                                                {{ ('Plazo ' ~ doc.plazo_pago ~ ' días') if (doc.plazo_pago and doc.plazo_pago > 0) else 'Cuenta Corriente' }}
+                                            {% else %}
+                                                Pago inmediato
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-end align-middle">
+                                            <span class="fw-bold" style="font-size: 12px;">
+                                                ${{ "{:,.2f}".format(valor_fila_pagado) }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                            {% if pago_ns.tuvo_recargo_tc or pagos_reg|length > 1 %}
+                            <tfoot>
+                                <tr class="table-light">
+                                    <td colspan="2" class="text-end fw-bold">Total Real Abonado (c/ recargos):</td>
+                                    <td class="text-end fw-bold" style="font-size: 12px;">
+                                        ${{ "{:,.2f}".format(pago_ns.total_real) }}
+                                    </td>
+                                </tr>
+                            </tfoot>
+                            {% endif %}
+                        </table>
+                    {% elif (movs_fin and movs_fin|length > 0) or (cta_asoc and cta_asoc|length > 0) or (cheques_asoc and cheques_asoc|length > 0) %}
+                        <table class="table table-sm table-bordered mb-1 table-pagos-print">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Medio</th>
+                                    <th>Detalle / Cuenta / Comprobante</th>
+                                    <th class="text-end">Valor Abonado</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for mf in movs_fin %}
+                                    <tr>
+                                        <td class="fw-bold">{{ (mf.metodo_detalle or 'COBRO')|replace('_', ' ') }}</td>
+                                        <td>{{ mf.caja.nombre if (mf.caja is defined and mf.caja) else (mf.motivo or 'Caja / Cuenta') }}</td>
+                                        <td class="text-end fw-bold">${{ "{:,.2f}".format(mf.monto) }}</td>
+                                    </tr>
+                                {% endfor %}
+                                {% for cc in cta_asoc %}
+                                    <tr>
+                                        <td class="fw-bold">CUENTA CORRIENTE</td>
+                                        <td>{{ cc.descripcion or ('Cuenta Corriente' ~ (' - ' ~ doc.plazo_pago ~ ' días' if doc.plazo_pago else '')) }}</td>
+                                        <td class="text-end fw-bold">${{ "{:,.2f}".format(cc.monto) }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    {% else %}
+                        <p class="mb-0 small">
+                            <strong>Medio registrado:</strong> {{ fp_resumen if fp_resumen else 'Contado' }}
+                            — <strong>Importe:</strong> ${{ "{:,.2f}".format(doc.total) }}
+                        </p>
+                    {% endif %}
+
+                    {% if cheques_asoc and cheques_asoc|length > 0 %}
+                        <div class="mt-1 pt-1 border-top" style="font-size: 11px;">
+                            <strong>Detalle de Cheques:</strong>
+                            {% for ch in cheques_asoc %}
+                                <div>
+                                    • {{ ch.banco }} N° {{ ch.numero }} ({{ ch.tipo or 'FÍSICO' }})
+                                    {% if ch.emisor %} — Emisor: {{ ch.emisor }}{% endif %}
+                                    {% if ch.fecha_vencimiento %} — Vto: {{ ch.fecha_vencimiento.strftime('%d/%m/%Y') }}{% endif %}
+                                    — <strong>${{ "{:,.2f}".format(ch.monto) }}</strong>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+
                 <div class="border p-2 bg-light mb-2">
                     <p class="mb-1 small"><strong>Condiciones Comerciales y Plazos:</strong></p>
                     <ul class="mb-1 small ps-3">
@@ -210,27 +438,19 @@
                             <li>Los repuestos cotizados se reservan únicamente con seña previa.</li>
                         {% else %}
                             <li>La firma del presente comprobante avala la recepción conforme de la mercadería.</li>
-                            {% if doc.plazo_pago and doc.plazo_pago > 0 %}
-                                <li>Plazo de pago pactado: <strong>{{ doc.plazo_pago }} días</strong> de fecha de emisión.</li>
+                            {% if fp_ns.tiene_tarjeta and fp_ns.lista|length == 1 %}
+                                <li>
+                                    Pago abonado con <strong>Tarjeta de Crédito en {{ fp_ns.cuotas_tarjeta }} cuota{{ 's' if fp_ns.cuotas_tarjeta != 1 else '' }}</strong>{% if fp_ns.recargo_tarjeta > 0 %} — Recargo: <strong>{{ "{:g}".format(fp_ns.recargo_tarjeta) }}%</strong> — Total real abonado: <strong>${{ "{:,.2f}".format(fp_ns.total_real_tarjeta) }}</strong> ({{ fp_ns.cuotas_tarjeta }} x ${{ "{:,.2f}".format(fp_ns.total_real_tarjeta / fp_ns.cuotas_tarjeta) }}){% endif %}.
+                                </li>
+                            {% elif fp_ns.tiene_cta_cte and doc.plazo_pago and doc.plazo_pago > 0 %}
+                                <li>Plazo de pago pactado en Cta. Cte.: <strong>{{ doc.plazo_pago }} días</strong> desde fecha de emisión.</li>
+                            {% elif fp_ns.lista|length > 1 %}
+                                <li>Operación con <strong>Pago Combinado</strong> según el detalle de medios arriba indicado.</li>
                             {% else %}
-                                <li>Operación de Contado / Pago inmediato.</li>
+                                <li>Condición: <strong>{{ condicion_texto }}</strong>.</li>
                             {% endif %}
                         {% endif %}
                     </ul>
-
-                    <!-- Detalle de medios de pago si es remito/venta y existen pagos cargados -->
-                    {% if not es_presupuesto and doc.pagos and doc.pagos|length > 0 %}
-                        <div class="mt-2 pt-2 border-top">
-                            <span class="small fw-bold">Medios de Pago Asignados:</span>
-                            <div class="small">
-                                {% for pago in doc.pagos %}
-                                    <span class="badge bg-white text-dark border me-1">
-                                        {{ pago.metodo or pago.forma_pago or 'Pago' }}: ${{ "{:,.2f}".format(pago.monto) }}
-                                    </span>
-                                {% endfor %}
-                            </div>
-                        </div>
-                    {% endif %}
                 </div>
 
                 <div class="border p-2">
