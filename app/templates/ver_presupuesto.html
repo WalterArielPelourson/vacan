@@ -6,12 +6,17 @@
             <h5 class="mb-0">
                 <i class="bi bi-file-earmark-text text-warning"></i> Presupuesto #{{ p.id }}
             </h5>
-            <span class="badge bg-warning text-dark">{{ p.estado }}</span>
+            <span class="badge {% if p.estado == 'PENDIENTE' %}bg-warning text-dark{% elif p.estado == 'CONVERTIDO' %}bg-success{% else %}bg-secondary{% endif %}">
+                {{ p.estado }}
+            </span>
         </div>
         <div class="card-body">
             <div class="row mb-3">
                 <div class="col-md-6">
-                    <p class="mb-1"><strong>Cliente:</strong> {{ p.cliente.nombre if p.cliente else 'Consumidor Final' }}</p>
+                    <p class="mb-1">
+                        <strong>Cliente:</strong>
+                        {{ (p.cliente.razon_social or p.cliente.nombre) if p.cliente else 'Consumidor Final' }}
+                    </p>
                     <p class="mb-1"><strong>Fecha:</strong> {{ p.fecha.strftime('%d/%m/%Y %H:%M') if p.fecha else 'S/D' }}</p>
                 </div>
                 <div class="col-md-6 text-md-end">
@@ -54,20 +59,25 @@
                 <a href="{{ url_for('inventory.lista_presupuestos') }}" class="btn btn-secondary">
                     <i class="bi bi-arrow-left"></i> Volver a Lista
                 </a>
-                <div class="d-flex gap-2">
-                    <!--<button onclick="window.print()" class="btn btn-outline-dark">
-                        <i class="bi bi-printer"></i> Imprimir
-                    </button>-->
-                    <a href="{{ url_for('inventory.imprimir_presupuesto', id=p.id) }}" 
-                        target="_blank"                             
-                        class="btn btn-sm btn-outline-primary" 
-                        title="Imprimir Presupuesto">
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{{ url_for('inventory.imprimir_presupuesto', id=p.id) }}"
+                       target="_blank"
+                       class="btn btn-outline-primary"
+                       title="Imprimir Presupuesto">
                         <i class="bi bi-printer"></i> Imprimir
                     </a>
 
-                    <a href="{{ url_for('inventory.convertir_a_remito', id=p.id) }}" class="btn btn-success" onclick="return confirm('¿Desea facturar este presupuesto y descontar stock?')">
-                        <i class="bi bi-cart-check"></i> Facturar / Convertir en Venta
+                    {% if p.estado == 'PENDIENTE' %}
+                    <a href="{{ url_for('inventory.pos', recuperar_id=p.id, modo='editar') }}"
+                       class="btn btn-warning text-dark fw-bold">
+                        <i class="bi bi-pencil-square"></i> Editar / Sumar Repuestos
                     </a>
+
+                    <a href="{{ url_for('inventory.pos', recuperar_id=p.id, modo='facturar') }}"
+                       class="btn btn-success fw-bold">
+                        <i class="bi bi-credit-card"></i> Elegir Forma de Pago y Facturar
+                    </a>
+                    {% endif %}
                 </div>
             </div>
         </div>

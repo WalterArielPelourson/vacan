@@ -26,10 +26,9 @@
                             <th style="width: 140px;">Fecha</th>
                             <th style="width: 220px;">Cliente</th>
                             <th style="width: 120px;">Vendedor</th>
-                            <!-- COLUMNA DETALLE PRODUCTOS / REPUESTOS -->
                             <th style="min-width: 280px;">Ítems Presupuestados (Código y Descripción)</th>
                             <th class="text-end" style="width: 140px;">Total Estimado</th>
-                            <th class="text-center" style="width: 200px;">Acciones</th>
+                            <th class="text-center" style="width: 260px;">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -37,12 +36,11 @@
                         <tr>
                             <td class="ps-3 fw-bold text-muted">#{{ p.id }}</td>
                             <td>{{ p.fecha.strftime('%d/%m/%Y %H:%M') if p.fecha else 'S/D' }}</td>
-                            
-                            <!-- COLUMNA CLIENTE: Muestra Razón Social y CUIT -->
+
                             <td>
                                 {% if p.cliente %}
                                     <span class="fw-bold text-dark">
-                                        <i class="bi bi-person-fill text-primary"></i> 
+                                        <i class="bi bi-person-fill text-primary"></i>
                                         {{ p.cliente.razon_social if p.cliente.razon_social else p.cliente.nombre }}
                                     </span>
                                     {% if p.cliente.cuit %}
@@ -61,24 +59,18 @@
                                 </span>
                             </td>
 
-                            <!-- COLUMNA ÍTEMS: Código, Cantidad y Nombre del Repuesto -->
                             <td>
                                 <div style="max-height: 110px; overflow-y: auto;">
                                     {% if p.detalles and p.detalles|length > 0 %}
                                         <ul class="list-unstyled mb-0 small">
                                             {% for d in p.detalles %}
                                             <li class="py-1 border-bottom border-light text-truncate" style="max-width: 380px;">
-                                                <!-- Cantidad -->
                                                 <span class="badge bg-secondary text-white me-1">{{ d.cantidad }}x</span>
-                                                
-                                                <!-- Código / SKU del repuesto si existe -->
                                                 {% if d.repuesto and (d.repuesto.sku or d.repuesto.codigo) %}
                                                     <span class="badge bg-light text-dark border me-1 font-monospace">
                                                         {{ d.repuesto.sku if d.repuesto.sku else d.repuesto.codigo }}
                                                     </span>
                                                 {% endif %}
-                                                
-                                                <!-- Nombre o Descripción del ítem -->
                                                 <span class="fw-semibold text-dark">
                                                     {{ d.nombre_item if d.nombre_item else (d.repuesto.nombre if d.repuesto else 'Ítem') }}
                                                 </span>
@@ -97,39 +89,36 @@
 
                             <td class="text-center">
                                 <div class="btn-group btn-group-sm">
-                                    <!-- Ver / Imprimir 
-                                    <a href="{{ url_for('inventory.ver_presupuesto', id=p.id) }}" 
-                                       class="btn btn-outline-secondary" 
-                                       title="Ver comprobante para imprimir">
+                                    <a href="{{ url_for('inventory.ver_presupuesto', id=p.id) }}"
+                                       class="btn btn-outline-secondary"
+                                       title="Ver detalle del presupuesto">
                                         <i class="bi bi-eye"></i>
-                                    </a>-->
-                                    
-                                    <a href="{{ url_for('inventory.imprimir_presupuesto', id=p.id) }}" 
-                                    target="_blank" 
-                                    class="btn btn-sm btn-outline-primary" 
-                                    title="Imprimir Presupuesto">
-                                        <i class="bi bi-printer"></i> Imprimir
                                     </a>
 
-                                    <!-- Editar en POS (Recupera cliente y productos) -->
-                                    <a href="{{ url_for('inventory.pos', recuperar_id=p.id) }}" 
-                                       class="btn btn-outline-warning text-dark" 
-                                       title="Editar presupuesto en el POS">
-                                        <i class="bi bi-pencil-square"></i>
+                                    <a href="{{ url_for('inventory.imprimir_presupuesto', id=p.id) }}"
+                                       target="_blank"
+                                       class="btn btn-outline-primary"
+                                       title="Imprimir Presupuesto">
+                                        <i class="bi bi-printer"></i>
                                     </a>
 
-                                    <!-- Convertir directo en Venta -->
-                                    <a href="{{ url_for('inventory.convertir_a_remito', id=p.id) }}" 
-                                       class="btn btn-success" 
-                                       onclick="return confirm('¿Confirmas convertir este presupuesto en venta y descontar stock?')" 
-                                       title="Facturar y Descontar Stock">
-                                        <i class="bi bi-cart-check"></i>
+                                    <!-- Editar en POS (sumar repuestos / cambiar cliente o precios) -->
+                                    <a href="{{ url_for('inventory.pos', recuperar_id=p.id, modo='editar') }}"
+                                       class="btn btn-warning text-dark fw-bold"
+                                       title="Editar presupuesto (sumar repuestos / modificar)">
+                                        <i class="bi bi-pencil-square"></i> Editar
                                     </a>
 
-                                    <!-- Eliminar / Descartar -->
-                                    <a href="{{ url_for('inventory.eliminar_presupuesto', id=p.id) }}" 
-                                       class="btn btn-outline-danger" 
-                                       onclick="return confirm('¿Deseas descartar este presupuesto?')" 
+                                    <!-- Pasar a POS listo para elegir forma de pago y facturar -->
+                                    <a href="{{ url_for('inventory.pos', recuperar_id=p.id, modo='facturar') }}"
+                                       class="btn btn-success fw-bold"
+                                       title="Abrir en POS para sumar repuestos, elegir forma de pago y facturar">
+                                        <i class="bi bi-cart-check"></i> Cobrar
+                                    </a>
+
+                                    <a href="{{ url_for('inventory.eliminar_presupuesto', id=p.id) }}"
+                                       class="btn btn-outline-danger"
+                                       onclick="return confirm('¿Deseas descartar este presupuesto?')"
                                        title="Eliminar">
                                         <i class="bi bi-trash"></i>
                                     </a>

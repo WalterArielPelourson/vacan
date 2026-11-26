@@ -1,18 +1,44 @@
 {% extends 'base.html' %}
 
 {% block content %}
-<div class="row mb-3">
+<div class="row mb-3 align-items-center">
     <div class="col-md-6">
         <h2 class="fw-bold text-dark"><i class="bi bi-cpu-fill text-pink"></i> POS <span class="text-pink">Vacan</span></h2>
     </div>
     <div class="col-md-6 text-md-end">
         <div class="btn-group shadow-sm">
-            <select id="tipo_comprobante" class="form-select border-dark fw-bold" style="width: 180px;">
+            <select id="tipo_comprobante" class="form-select border-dark fw-bold" style="width: 190px;">
                 <option value="REMITO">REMITO</option>
                 <option value="FACTURA">FACTURA (A/B)</option>
                 <option value="INTERNO">USO INTERNO</option>
                 <option value="PRESUPUESTO">PRESUPUESTO</option>
             </select>
+        </div>
+    </div>
+</div>
+
+<!-- BANNER MODO EDICIÓN / FACTURACIÓN DE PRESUPUESTO -->
+<div id="banner_edicion_presupuesto" class="alert alert-warning border-warning shadow-sm d-none mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <strong class="text-dark">
+                <i class="bi bi-pencil-square me-1"></i>
+                Editando Presupuesto #<span id="banner_preso_id"></span>:
+            </strong>
+            <span id="banner_preso_desc" class="small text-dark ms-1">
+                Podés sumar o modificar repuestos, actualizar el presupuesto o pasar a elegir la forma de pago para facturarlo.
+            </span>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="cambiarModoPresupuesto('PRESUPUESTO')">
+                <i class="bi bi-file-earmark-text"></i> Guardar como Presupuesto
+            </button>
+            <button type="button" class="btn btn-sm btn-success fw-bold" onclick="cambiarModoPresupuesto('REMITO')">
+                <i class="bi bi-credit-card"></i> Elegir Forma de Pago y Facturar (Remito)
+            </button>
+            <a href="{{ url_for('inventory.pos') }}" class="btn btn-sm btn-outline-danger fw-bold">
+                <i class="bi bi-x-lg"></i> Cancelar Edición
+            </a>
         </div>
     </div>
 </div>
@@ -23,22 +49,18 @@
         <div class="card shadow-sm border-0 mb-3" id="card_seleccion_cliente">
             <div class="card-header bg-dark text-white fw-bold small text-uppercase">1. Selección de Cliente</div>
             <div class="card-body p-3 bg-light text-dark">
-                
-                <!-- BUSCADOR DINÁMICO DE CLIENTES -->
+
                 <div class="position-relative">
                     <div class="input-group mb-2" id="wrapper_busqueda_cliente">
                         <span class="input-group-text bg-white border-dark"><i class="bi bi-person-search"></i></span>
-                        <input type="text" id="buscar_cliente_input" class="form-control border-dark" 
+                        <input type="text" id="buscar_cliente_input" class="form-control border-dark"
                                placeholder="Buscar por Nombre o CUIT..." onkeyup="buscarClientes(this.value)" autocomplete="off">
                     </div>
 
-                    <!-- LISTA DE SUGERENCIAS (Se llena vía AJAX) -->
                     <div id="sugerencias_clientes" class="list-group shadow-lg position-absolute w-100 d-none" style="z-index: 1050; max-height: 250px; overflow-y: auto;">
-                        <!-- JS inyectará los resultados aquí -->
                     </div>
                 </div>
 
-                <!-- RECUADRO DE CLIENTE SELECCIONADO (Visual) -->
                 <div id="cliente_seleccionado_display" class="p-2 border rounded border-pink bg-white d-none shadow-sm">
                     <div class="d-flex justify-content-between align-items-center">
                         <div>
@@ -51,9 +73,8 @@
                     </div>
                 </div>
 
-                <!-- ID OCULTO: Este es el que realmente se envía al servidor al vender -->
                 <input type="hidden" id="cliente_id" value="">
-                
+
                 <div class="mt-2 text-end">
                     <button type="button" class="btn btn-link text-pink p-0 fw-bold text-decoration-none small" data-bs-toggle="modal" data-bs-target="#modalNuevoCliente">
                         + REGISTRAR CLIENTE NUEVO
@@ -70,12 +91,11 @@
                     <span class="input-group-text"><i class="bi bi-search"></i></span>
                     <input type="text" id="busqueda_prod" class="form-control" placeholder="Escriba nombre o código..." onkeyup="buscarEnServidor(this.value)">
                 </div>
-                
-                <!-- Esta lista ahora comenzará vacía y se llenará dinámicamente -->
+
                 <div id="lista_sugerencias" class="list-group mb-3 overflow-auto" style="max-height: 250px;">
                     <p class="text-muted small text-center py-3">Escriba para buscar productos en este local...</p>
                 </div>
-                
+
                 <hr>
 
                 <label class="small fw-bold text-pink">Ítem Manual (Mano de Obra / Varios):</label>
@@ -107,7 +127,6 @@
                             </tr>
                         </thead>
                         <tbody id="tbody_items" class="small text-dark">
-                            <!-- JS inyecta filas aquí -->
                         </tbody>
                     </table>
                 </div>
@@ -156,7 +175,25 @@
 
     <!-- COLUMNA DERECHA: COBRANZA MULTI-MEDIO -->
     <div class="col-md-3">
-        <div class="card shadow border-0 mb-3 bg-light">
+        <!-- AVISO CUANDO EL COMPROBANTE ES PRESUPUESTO -->
+        <div id="aviso_modo_presupuesto" class="card shadow-sm border-warning mb-3 d-none">
+            <div class="card-header bg-warning text-dark fw-bold small text-uppercase">
+                <i class="bi bi-file-earmark-text"></i> Modo Presupuesto
+            </div>
+            <div class="card-body p-3 text-dark small">
+                <p class="mb-2">
+                    Podés seguir sumando o editando repuestos y precios sin descontar stock ni mover caja.
+                </p>
+                <p class="mb-3 text-muted">
+                    Si el cliente ya definió o cambió la forma de pago para retirar/facturar, pasá a Remito o Factura:
+                </p>
+                <button type="button" class="btn btn-success btn-sm w-100 fw-bold" onclick="cambiarModoPresupuesto('REMITO')">
+                    <i class="bi bi-credit-card me-1"></i> Elegir Forma de Pago (Remito)
+                </button>
+            </div>
+        </div>
+
+        <div id="card_pagos" class="card shadow border-0 mb-3 bg-light">
             <div class="card-header bg-success text-white fw-bold small text-uppercase">3. Forma de Pago</div>
             <div class="card-body p-3 text-dark">
                 <div class="mb-2">
@@ -219,7 +256,7 @@
                         El recargo es solo para Posnet; no impacta en Caja ni Cta. Cte.
                     </small>
                 </div>
-                
+
                 <!-- Campos extra para cheque -->
                 <div id="wrapper_cheque_pos" class="d-none border border-success p-2 rounded mb-2 bg-white">
                     <input type="text" id="ch_banco" class="form-control form-control-sm mb-1" placeholder="Banco">
@@ -240,11 +277,13 @@
 
         <div class="card shadow-sm border-0">
             <div class="card-body p-2 text-dark">
-                <h6 class="fw-bold small border-bottom pb-1">BOLSA DE PAGOS</h6>
-                <div id="resumen_pagos" class="small"></div>
-                <div class="d-flex justify-content-between fw-bold mt-2 pt-2 border-top">
-                    <span>A Cubrir:</span>
-                    <span id="label_restante" class="text-danger">$ 0.00</span>
+                <div id="seccion_bolsa_pagos">
+                    <h6 class="fw-bold small border-bottom pb-1">BOLSA DE PAGOS</h6>
+                    <div id="resumen_pagos" class="small"></div>
+                    <div class="d-flex justify-content-between fw-bold mt-2 pt-2 border-top">
+                        <span>A Cubrir:</span>
+                        <span id="label_restante" class="text-danger">$ 0.00</span>
+                    </div>
                 </div>
                 <button class="btn btn-pink w-100 mt-3 py-2 fw-bold shadow disabled" id="btn_finalizar" onclick="enviarVentaVacan()">
                     <i class="bi bi-check-all"></i> FINALIZAR OPERACIÓN
@@ -284,13 +323,16 @@ let itemsVenta = [];
 let bolsaPagos = [];
 let totalFinal = 0;
 let timeout = null;
-window.presupuestoOrigenId = null; // Almacena el ID del presupuesto que se está editando
+window.presupuestoOrigenId = null;
+
+function escaparJS(txt) {
+    return String(txt || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+}
 
 function buscarEnServidor(q) {
     const lista = document.getElementById('lista_sugerencias');
-
     clearTimeout(timeout);
-    
+
     if (q.length < 2) {
         lista.innerHTML = '<p class="text-muted small text-center py-3">Escriba al menos 2 letras...</p>';
         return;
@@ -298,7 +340,7 @@ function buscarEnServidor(q) {
 
     timeout = setTimeout(async () => {
         try {
-            const response = await fetch(`/api/buscar-stock-pos?q=${q}`);
+            const response = await fetch(`/api/buscar-stock-pos?q=${encodeURIComponent(q)}`);
             const productos = await response.json();
 
             if (productos.length === 0) {
@@ -309,8 +351,8 @@ function buscarEnServidor(q) {
             lista.innerHTML = '';
             productos.forEach(p => {
                 lista.innerHTML += `
-                    <button type="button" class="list-group-item list-group-item-action item-prod small text-dark" 
-                            onclick="seleccionarProducto('${p.id}', '${p.nombre}', ${p.precio}, ${p.stock})">
+                    <button type="button" class="list-group-item list-group-item-action item-prod small text-dark"
+                            onclick="seleccionarProducto('${escaparJS(p.id)}', '${escaparJS(p.nombre)}', ${p.precio}, ${p.stock})">
                         <div class="d-flex justify-content-between">
                             <span class="fw-bold">${p.nombre}</span>
                             <span class="badge bg-success">Stk: ${p.stock}</span>
@@ -328,7 +370,6 @@ let timerCliente = null;
 
 function buscarClientes(q) {
     const lista = document.getElementById('sugerencias_clientes');
-    
     clearTimeout(timerCliente);
     if (q.length < 2) {
         lista.classList.add('d-none');
@@ -336,17 +377,17 @@ function buscarClientes(q) {
     }
 
     timerCliente = setTimeout(async () => {
-        const response = await fetch(`/admin/api/buscar-clientes-pos?q=${q}`);
+        const response = await fetch(`/admin/api/buscar-clientes-pos?q=${encodeURIComponent(q)}`);
         const clientes = await response.json();
 
         if (clientes.length > 0) {
             lista.innerHTML = '';
             clientes.forEach(c => {
                 lista.innerHTML += `
-                    <button type="button" class="list-group-item list-group-item-action small py-2" 
-                            onclick="seleccionarClienteParaVenta('${c.id}', '${c.razon_social}', '${c.cuit}')">
-                        <i class="bi bi-person-fill text-pink"></i> ${c.razon_social} 
-                        <span class="badge bg-light text-dark border ms-2">${c.cuit}</span>
+                    <button type="button" class="list-group-item list-group-item-action small py-2"
+                            onclick="seleccionarClienteParaVenta('${c.id}', '${escaparJS(c.razon_social)}', '${escaparJS(c.cuit)}')">
+                        <i class="bi bi-person-fill text-pink"></i> ${c.razon_social}
+                        <span class="badge bg-light text-dark border ms-2">${c.cuit || ''}</span>
                     </button>`;
             });
             lista.classList.remove('d-none');
@@ -364,8 +405,6 @@ function seleccionarClienteParaVenta(id, nombre, cuit) {
     document.getElementById('cliente_seleccionado_display').classList.remove('d-none');
     document.getElementById('buscar_cliente_input').parentElement.classList.add('d-none');
     document.getElementById('sugerencias_clientes').classList.add('d-none');
-    
-    // Quitar advertencia si estaba activa
     document.getElementById('card_seleccion_cliente').classList.remove('border-danger', 'border-2');
 }
 
@@ -388,10 +427,10 @@ function filtrarProductos(q) {
 function seleccionarProducto(id, nombre, precio, stock) {
     const existe = itemsVenta.find(i => i.id == id);
     if (existe) {
-        if(existe.cantidad >= stock) return alert("Stock máximo alcanzado en local.");
+        if (existe.cantidad >= stock) return alert("Stock máximo alcanzado en local.");
         existe.cantidad++;
     } else {
-        itemsVenta.push({id, nombre, precio, cantidad: 1});
+        itemsVenta.push({ id, nombre, precio, cantidad: 1 });
     }
     dibujarTabla();
 }
@@ -424,14 +463,14 @@ function dibujarTabla() {
     itemsVenta.forEach((item, index) => {
         const sub = item.precio * item.cantidad;
         subtotalNetoItems += sub;
-        
+
         tbody.innerHTML += `
             <tr>
                 <td style="width: 70px;">
                     <input type="number" class="form-control form-control-sm" value="${item.cantidad}" onchange="cambiarCantidad(${index}, this.value)">
                 </td>
                 <td>
-                    <input type="text" class="form-control form-control-sm fw-bold" value="${item.nombre}" onchange="cambiarNombre(${index}, this.value)" placeholder="Descripción personalizada...">
+                    <input type="text" class="form-control form-control-sm fw-bold" value="${escaparJS(item.nombre)}" onchange="cambiarNombre(${index}, this.value)" placeholder="Descripción personalizada...">
                 </td>
                 <td style="width: 110px;">
                     <input type="number" step="0.01" class="form-control form-control-sm text-end fw-bold" value="${item.precio}" onchange="cambiarPrecio(${index}, this.value)">
@@ -446,17 +485,17 @@ function dibujarTabla() {
     const recP = parseFloat(document.getElementById('recargo_p').value) || 0;
     const desP = parseFloat(document.getElementById('descuento_p').value) || 0;
     const ivaP = parseFloat(document.getElementById('iva_porcentaje').value) || 0;
-    
+
     let netoFinal = subtotalNetoItems * (1 + (recP / 100));
     netoFinal = netoFinal * (1 - (desP / 100));
 
     totalFinal = netoFinal * (1 + (ivaP / 100));
 
     document.getElementById('label_total_venta').innerText = `$ ${totalFinal.toLocaleString('es-AR', {minimumFractionDigits: 2})}`;
-    
+
     const pagado = obtenerTotalPagado();
     document.getElementById('pago_monto').value = Math.max(0, totalFinal - pagado).toFixed(2);
-    
+
     recalcularTarjetaPOS();
     actualizarEstadoPago();
 }
@@ -516,10 +555,9 @@ function toggleInputsPago(medio) {
     const wrapperCheque = document.getElementById('wrapper_cheque_pos');
     const wrapperTarjeta = document.getElementById('wrapper_tarjeta_pos');
     const lblAyudaNeto = document.getElementById('lbl_pos_ayuda_neto');
-    
+
     if (medio === 'CTA_CTE') {
         wrapperCaja.classList.add('d-none');
-        // Alerta visual si no hay cliente seleccionado al elegir Cta Cte
         const clienteId = document.getElementById('cliente_id').value;
         if (!clienteId || clienteId === "") {
             const cardCli = document.getElementById('card_seleccion_cliente');
@@ -547,30 +585,28 @@ function agregarPagoABolsa() {
     const monto = parseFloat(document.getElementById('pago_monto').value);
     const selCaja = document.getElementById('pago_caja_id');
     const clienteId = document.getElementById('cliente_id').value;
-    
-    // --- VALIDACIÓN ESTRICTA: CUENTA CORRIENTE EXIGE CLIENTE ---
+
     if (medio === 'CTA_CTE') {
         if (!clienteId || clienteId.trim() === "" || clienteId === "0") {
             const cardCli = document.getElementById('card_seleccion_cliente');
             cardCli.classList.add('border-danger', 'border-2');
-            
+
             alert("⚠️ ATENCIÓN: Para enviar una venta a CUENTA CORRIENTE es OBLIGATORIO seleccionar un Cliente primero.\n\nPor favor, elija o registre el cliente en el paso 1.");
-            
+
             const inputBusq = document.getElementById('buscar_cliente_input');
             if (inputBusq && !inputBusq.parentElement.classList.contains('d-none')) {
                 inputBusq.focus();
             }
-            return; // FRENA LA CARGA DEL PAGO
+            return;
         }
     } else if (!selCaja || !selCaja.value) {
         return alert("No hay una caja o cuenta virtual activa seleccionada.");
     }
-    // -------------------------------------------------------------
 
     if (isNaN(monto) || monto <= 0) return alert("Monto inválido");
 
-    let pago = { 
-        medio: medio, 
+    let pago = {
+        medio: medio,
         monto: monto,
         caja_id: (medio !== 'CTA_CTE') ? selCaja.value : null,
         caja_nombre: (medio !== 'CTA_CTE') ? selCaja.options[selCaja.selectedIndex].getAttribute('data-nombre') : 'A CUENTA'
@@ -581,19 +617,19 @@ function agregarPagoABolsa() {
         const nro = document.getElementById('ch_nro').value;
         const emisor = document.getElementById('ch_emisor').value;
         const venc = document.getElementById('ch_venc').value;
-        
-        if(!banco || !nro || !venc || !emisor) {
+
+        if (!banco || !nro || !venc || !emisor) {
             return alert("Por favor, complete todos los datos del cheque: Banco, Nro, Emisor y Vencimiento.");
         }
 
-        pago.cheque_data = { 
-            banco: banco.toUpperCase(), 
-            numero: nro, 
+        pago.cheque_data = {
+            banco: banco.toUpperCase(),
+            numero: nro,
             emisor: emisor.toUpperCase(),
-            vencimiento: venc, 
-            tipo: 'FISICO' 
+            vencimiento: venc,
+            tipo: 'FISICO'
         };
-        
+
         pago.detalle = `CH ${banco.toUpperCase()} (Em: ${emisor.toUpperCase()})`;
     } else if (medio === 'TARJETA_CREDITO') {
         let cuotas = parseInt(document.getElementById('tarj_pos_cuotas').value, 10) || 1;
@@ -658,6 +694,12 @@ function dibujarPagos() {
                 <button class="btn btn-sm text-danger" onclick="bolsaPagos.splice(${index},1);dibujarPagos()">×</button>
             </div>`;
     });
+    const pagado = obtenerTotalPagado();
+    const inputMonto = document.getElementById('pago_monto');
+    if (inputMonto) {
+        inputMonto.value = Math.max(0, totalFinal - pagado).toFixed(2);
+        recalcularTarjetaPOS();
+    }
     actualizarEstadoPago();
 }
 
@@ -665,35 +707,66 @@ function obtenerTotalPagado() {
     return bolsaPagos.reduce((acc, p) => acc + p.monto, 0);
 }
 
+function sincronizarVisibilidadPorComprobante(tipoComp) {
+    const cardPagos = document.getElementById('card_pagos');
+    const seccionBolsa = document.getElementById('seccion_bolsa_pagos');
+    const avisoPreso = document.getElementById('aviso_modo_presupuesto');
+
+    if (tipoComp === 'PRESUPUESTO') {
+        if (cardPagos) cardPagos.classList.add('d-none');
+        if (seccionBolsa) seccionBolsa.classList.add('d-none');
+        if (avisoPreso) avisoPreso.classList.remove('d-none');
+    } else {
+        if (cardPagos) cardPagos.classList.remove('d-none');
+        if (seccionBolsa) seccionBolsa.classList.remove('d-none');
+        if (avisoPreso) avisoPreso.classList.add('d-none');
+    }
+}
+
+function cambiarModoPresupuesto(nuevoTipo) {
+    const selectTipo = document.getElementById('tipo_comprobante');
+    if (selectTipo) {
+        selectTipo.value = nuevoTipo;
+        sincronizarVisibilidadPorComprobante(nuevoTipo);
+        actualizarEstadoPago();
+        if (nuevoTipo !== 'PRESUPUESTO') {
+            const pagado = obtenerTotalPagado();
+            document.getElementById('pago_monto').value = Math.max(0, totalFinal - pagado).toFixed(2);
+            recalcularTarjetaPOS();
+            const selMedio = document.getElementById('pago_medio');
+            if (selMedio) selMedio.focus();
+        }
+    }
+}
+
 function actualizarEstadoPago() {
     const tipoComp = document.getElementById('tipo_comprobante')?.value;
     const label = document.getElementById('label_restante');
     const btn = document.getElementById('btn_finalizar');
 
+    sincronizarVisibilidadPorComprobante(tipoComp);
+
     // --- CASO ESPECIAL: ES PRESUPUESTO (NO EXIGE PAGOS) ---
     if (tipoComp === 'PRESUPUESTO') {
-        if (label) {
-            label.className = "text-warning fw-bold h5";
-            label.innerText = window.presupuestoOrigenId 
-                ? `MODO EDICIÓN (PRESUPUESTO #${window.presupuestoOrigenId})` 
-                : "PRESUPUESTO (SIN COBRO)";
-        }
         if (btn) {
-            // Si estamos editando, avisamos que actualizará el presupuesto existente
-            btn.innerHTML = window.presupuestoOrigenId 
-                ? `<i class="bi bi-pencil-square me-1"></i> ACTUALIZAR PRESUPUESTO #${window.presupuestoOrigenId}` 
+            btn.innerHTML = window.presupuestoOrigenId
+                ? `<i class="bi bi-pencil-square me-1"></i> ACTUALIZAR PRESUPUESTO #${window.presupuestoOrigenId}`
                 : '<i class="bi bi-file-earmark-text me-1"></i> GUARDAR PRESUPUESTO';
-            btn.className = "btn btn-warning btn-lg w-100 fw-bold";
-            btn.classList.remove('disabled');
+            btn.className = "btn btn-warning btn-lg w-100 fw-bold text-dark";
+            if (itemsVenta.length > 0) {
+                btn.classList.remove('disabled');
+            } else {
+                btn.classList.add('disabled');
+            }
         }
         return;
     }
 
     // --- CASO VENTA NORMAL (REMITO / FACTURA) ---
     if (btn) {
-        btn.innerHTML = window.presupuestoOrigenId 
-            ? `<i class="bi bi-check-circle me-1"></i> FACTURAR PRESUPUESTO #${window.presupuestoOrigenId}` 
-            : 'FINALIZAR VENTA';
+        btn.innerHTML = window.presupuestoOrigenId
+            ? `<i class="bi bi-check-circle me-1"></i> FACTURAR PRESUPUESTO #${window.presupuestoOrigenId}`
+            : '<i class="bi bi-check-all me-1"></i> FINALIZAR VENTA';
         btn.className = "btn btn-success btn-lg w-100 fw-bold";
     }
 
@@ -719,7 +792,7 @@ async function enviarVentaVacan() {
     const tipoComp = document.getElementById('tipo_comprobante').value;
 
     // =========================================================================
-    // 📌 CASO A: ES PRESUPUESTO (No valida pagos y guarda / actualiza directo)
+    // CASO A: ES PRESUPUESTO (Crea o actualiza ítems/cliente/total)
     // =========================================================================
     if (tipoComp === 'PRESUPUESTO') {
         if (!itemsVenta || itemsVenta.length === 0) {
@@ -761,12 +834,17 @@ async function enviarVentaVacan() {
         } catch (error) {
             alert("Error de conexión al procesar presupuesto: " + error);
         }
-        return; // Detiene la función aquí para no ejecutar la venta normal
+        return;
     }
 
     // =========================================================================
-    // 📌 CASO B: VENTA REAL (Remito / Factura con control de pagos)
+    // CASO B: VENTA REAL (Remito / Factura con control de pagos)
     // =========================================================================
+    if (!itemsVenta || itemsVenta.length === 0) {
+        alert("⚠️ Agregue al menos un producto al carrito.");
+        return;
+    }
+
     const tieneCtaCte = bolsaPagos.some(p => p.medio === 'CTA_CTE');
     if (tieneCtaCte && (!clienteId || clienteId.trim() === "" || clienteId === "0")) {
         alert("⚠️ No se puede finalizar: La venta incluye un saldo a Cuenta Corriente y no hay ningún Cliente seleccionado.");
@@ -798,40 +876,40 @@ async function enviarVentaVacan() {
         const res = await response.json();
         alert("¡Venta registrada exitosamente!");
         window.open(`/venta/imprimir/${res.venta_id}/remito`, '_blank');
-        location.reload();
+        window.location.href = "/pos";
     } else {
         const err = await response.json();
         alert("Error: " + err.message);
     }
 }
 
-// Al cargar la página del POS: Recuperar presupuesto si viene desde la lista
 document.addEventListener('DOMContentLoaded', function() {
-    // 1. Datos inyectados directamente por Flask
     const presoRecuperado = {{ presupuesto_recuperado | tojson if presupuesto_recuperado else 'null' }};
+    const modoPresupuesto = {{ (modo_presupuesto or 'editar') | tojson }};
 
     if (presoRecuperado) {
-        console.log("Recuperando presupuesto en POS:", presoRecuperado);
-
-        // Guardamos el ID del presupuesto original en memoria global
         window.presupuestoOrigenId = presoRecuperado.id;
 
-        // Seleccionar Tipo de Comprobante PRESUPUESTO
-        const selectTipo = document.getElementById('tipo_comprobante');
-        if (selectTipo) {
-            selectTipo.value = 'PRESUPUESTO';
+        const banner = document.getElementById('banner_edicion_presupuesto');
+        const spanId = document.getElementById('banner_preso_id');
+        if (banner && spanId) {
+            spanId.innerText = presoRecuperado.id;
+            banner.classList.remove('d-none');
         }
 
-        // Cargar Cliente en la interfaz
+        const selectTipo = document.getElementById('tipo_comprobante');
+        if (selectTipo) {
+            selectTipo.value = (modoPresupuesto === 'facturar') ? 'REMITO' : 'PRESUPUESTO';
+        }
+
         if (presoRecuperado.cliente_id) {
             seleccionarClienteParaVenta(
-                presoRecuperado.cliente_id, 
-                presoRecuperado.cliente_nombre || 'Cliente', 
+                presoRecuperado.cliente_id,
+                presoRecuperado.cliente_nombre || 'Cliente',
                 presoRecuperado.cuit || ''
             );
         }
 
-        // Cargar Ítems al array itemsVenta
         if (presoRecuperado.items && presoRecuperado.items.length > 0) {
             itemsVenta = [];
             presoRecuperado.items.forEach(it => {
@@ -842,34 +920,20 @@ document.addEventListener('DOMContentLoaded', function() {
                     cantidad: parseInt(it.cantidad)
                 });
             });
-            // Dibujar la tabla con los ítems y recalcular totales
             dibujarTabla();
         }
 
-        // Ocultar sección de pagos si existe
-        const contenedorPagos = document.getElementById('seccion_pagos') || document.getElementById('card_pagos');
-        if (contenedorPagos) {
-            contenedorPagos.style.display = 'none';
-        }
-        
         actualizarEstadoPago();
     }
 
-    // Listener para reaccionar al cambio de Tipo de Comprobante
     const selectTipoComp = document.getElementById('tipo_comprobante');
     if (selectTipoComp) {
         selectTipoComp.addEventListener('change', function() {
-            const contenedorPagos = document.getElementById('seccion_pagos') || document.getElementById('card_pagos');
-            if (contenedorPagos) {
-                if (this.value === 'PRESUPUESTO') {
-                    contenedorPagos.style.display = 'none';
-                } else {
-                    contenedorPagos.style.display = '';
-                }
-            }
             actualizarEstadoPago();
         });
     }
+
+    actualizarEstadoPago();
 });
 </script>
 
