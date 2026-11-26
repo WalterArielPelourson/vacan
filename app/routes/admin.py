@@ -3887,6 +3887,8 @@ def reporte_operaciones_detallado():
     sucursal_id = request.args.get('sucursal_id', type=int)
     caja_id = request.args.get('caja_id', type=int)
     cliente_id = request.args.get('cliente_id', type=int)
+    motivos_sel = [m.strip() for m in request.args.getlist('motivos') if m and m.strip()]
+    rubros_sel = [r.strip() for r in request.args.getlist('rubros_flujo') if r and r.strip()]
 
     # 2. GESTIÓN DE FECHAS
     if desde and hasta:
@@ -3908,7 +3910,7 @@ def reporte_operaciones_detallado():
         query_v = query_v.filter(Venta.sucursal_id == sucursal_id)
     if cliente_id:
         query_v = query_v.filter(Venta.cliente_id == cliente_id)
-    
+
     ventas = query_v.order_by(Venta.fecha.desc()).all()
 
     # --- 4. CONSULTA DE COMPRAS (FACTURACIÓN PROVEEDORES) ---
@@ -3917,15 +3919,15 @@ def reporte_operaciones_detallado():
         joinedload(Compra.detalles).joinedload(DetalleCompra.repuesto),
         joinedload(Compra.movimiento_cta).joinedload(MovimientoCtaCteProveedor.detalles_pago).joinedload(MovimientoFinanciero.caja)
     ).filter(Compra.fecha.between(f_inicio, f_fin))
-    
+
     if sucursal_id:
         query_c = query_c.join(MovimientoCtaCteProveedor).filter(MovimientoCtaCteProveedor.sucursal_id == sucursal_id)
-    
+
     compras = query_c.order_by(Compra.fecha.desc()).all()
 
     # --- 5. CONSULTA DE TESORERÍA (COBRANZAS Y PAGOS EXTERNOS) ---
     # REGLA: es_transferencia == False para no duplicar por movimientos internos
-    query_movs = MovimientoFinanciero.query.join(Caja).options(
+    query_movs_base = MovimientoFinanciero.query.join(Caja).options(
         joinedload(MovimientoFinanciero.caja)
     ).filter(
         MovimientoFinanciero.fecha.between(f_inicio, f_fin),
@@ -3934,43 +3936,111 @@ def reporte_operaciones_detallado():
 
     if sucursal_id:
         # Filtro estricto: Solo movimientos de cajas que pertenezcan a esa sucursal
-        query_movs = query_movs.filter(Caja.sucursal_id == sucursal_id)
-    
+        query_movs_base = query_movs_base.filter(Caja.sucursal_id == sucursal_id)
+
     if caja_id:
-        query_movs = query_movs.filter(MovimientoFinanciero.caja_id == caja_id)
+        query_movs_base = query_movs_base.filter(MovimientoFinanciero.caja_id == caja_id)
+
+    # Catálogo de Subrubros / Categorías de Caja y Tesorería
+    categorias_tesoreria = CategoriaMovimiento.query.order_by(CategoriaMovimiento.nombre.asc()).all()
+    categorias_map = {cat.id: cat.nombre for cat in categorias_tesoreria}
+
+    # Etiquetas legibles para los tipos comerciales / operativos
+    tipos_flujo_meta = {
+        'TIPO:COBROS_CLIENTES': 'Cobros a Clientes (Cta. Cte.)',
+        'TIPO:COBROS_VENTAS_POS': 'Cobros de Ventas POS',
+        'TIPO:PAGOS_PROVEEDORES': 'Pagos a Proveedores',
+        'TIPO:DEVOLUCIONES': 'Devoluciones / Reintegros',
+        'TIPO:CHEQUES_ARQUEOS': 'Cheques y Ajustes de Arqueo',
+        'CAT:SIN_CATEGORIA': 'Manuales sin Subrubro',
+    }
+
+    # Construcción de condiciones para el filtro múltiple de Subrubros + Cobros/Pagos
+    query_movs = query_movs_base
+    if rubros_sel:
+        condiciones_rubro = []
+        cat_ids_sel = []
+
+        for val in rubros_sel:
+            if val == 'TIPO:COBROS_CLIENTES':
+                condiciones_rubro.append(and_(
+                    MovimientoFinanciero.tipo == 'INGRESO',
+                    MovimientoFinanciero.motivo.ilike('%Cobranza%')
+                ))
+            elif val == 'TIPO:COBROS_VENTAS_POS':
+                condiciones_rubro.append(and_(
+                    MovimientoFinanciero.tipo == 'INGRESO',
+                    or_(
+                        MovimientoFinanciero.venta_id.isnot(None),
+                        MovimientoFinanciero.motivo.ilike('Venta %')
+                    )
+                ))
+            elif val == 'TIPO:PAGOS_PROVEEDORES':
+                conds_prov = [
+                    MovimientoFinanciero.motivo.ilike('Pago a Prov%'),
+                    MovimientoFinanciero.motivo.ilike('Pago a Proveedor:%'),
+                    MovimientoFinanciero.motivo.ilike('Endoso Cheque%')
+                ]
+                if hasattr(MovimientoFinanciero, 'pago_prov_id'):
+                    conds_prov.append(MovimientoFinanciero.pago_prov_id.isnot(None))
+                condiciones_rubro.append(and_(
+                    MovimientoFinanciero.tipo == 'EGRESO',
+                    or_(*conds_prov)
+                ))
+            elif val == 'TIPO:DEVOLUCIONES':
+                condiciones_rubro.append(or_(
+                    MovimientoFinanciero.metodo_detalle == 'DEVOLUCION',
+                    MovimientoFinanciero.motivo.ilike('%Devoluci%')
+                ))
+            elif val == 'TIPO:CHEQUES_ARQUEOS':
+                condiciones_rubro.append(or_(
+                    MovimientoFinanciero.metodo_detalle == 'AJUSTE',
+                    MovimientoFinanciero.motivo.ilike('AJUSTE POR ARQUEO%'),
+                    MovimientoFinanciero.motivo.ilike('DEPOSITO: Cheque%'),
+                    MovimientoFinanciero.motivo.ilike('COBRO_EFECTIVO: Cheque%'),
+                    MovimientoFinanciero.motivo.ilike('RECHAZO: Cheque%'),
+                    MovimientoFinanciero.motivo.ilike('CARGA INICIAL: Cheque%')
+                ))
+            elif val == 'CAT:SIN_CATEGORIA':
+                condiciones_rubro.append(and_(
+                    MovimientoFinanciero.metodo_detalle == 'MANUAL',
+                    MovimientoFinanciero.categoria_id.is_(None)
+                ))
+            elif val.startswith('CAT:'):
+                try:
+                    cat_ids_sel.append(int(val.split(':', 1)[1]))
+                except ValueError:
+                    pass
+
+        if cat_ids_sel:
+            condiciones_rubro.append(MovimientoFinanciero.categoria_id.in_(cat_ids_sel))
+
+        if condiciones_rubro:
+            query_movs = query_movs.filter(or_(*condiciones_rubro))
+
+    # Lista de motivos disponibles (respeta fechas, sucursal, caja y subrubro seleccionado)
+    motivos_raw = (
+        query_movs.with_entities(MovimientoFinanciero.motivo)
+        .filter(MovimientoFinanciero.motivo.isnot(None), MovimientoFinanciero.motivo != '')
+        .distinct()
+        .order_by(MovimientoFinanciero.motivo.asc())
+        .all()
+    )
+    motivos_disponibles = sorted(
+        {row[0].strip() for row in motivos_raw if row[0] and row[0].strip()} | set(motivos_sel),
+        key=lambda x: x.lower()
+    )
+
+    # Aplicar filtro múltiple de motivos (1 o varios seleccionados)
+    if motivos_sel:
+        query_movs = query_movs.filter(func.trim(MovimientoFinanciero.motivo).in_(motivos_sel))
 
     movimientos_todos = query_movs.order_by(MovimientoFinanciero.fecha.desc()).all()
 
-    # --- 6. PROCESAMIENTO DE TOTALES PARA EL RESUMEN ---
-    #cobros_detalle = {}
-    #pagos_detalle = {}
-    #total_cobrado = 0
-    #total_pagado = 0
-
-    #for m in movimientos_todos:
-    #    nombre_caja = m.caja.nombre
-    #    tipo_caja = m.caja.tipo or 'FISICA'
-        
-    #    if m.tipo == 'INGRESO':
-    #        if nombre_caja not in cobros_detalle:
-    #            cobros_detalle[nombre_caja] = {'monto': 0, 'tipo': tipo_caja}
-    #        cobros_detalle[nombre_caja]['monto'] += m.monto
-    #        total_cobrado += m.monto
-    #    else:
-    #        if nombre_caja not in pagos_detalle:
-    #            pagos_detalle[nombre_caja] = {'monto': 0, 'tipo': tipo_caja}
-    #        pagos_detalle[nombre_caja]['monto'] += m.monto
-    #        total_pagado += m.monto
-
-    #resumen = {
-    #    'ventas_total': sum(v.total for v in ventas),
-    #    'compras_total': sum(c.total for c in compras),
-    #    'total_cobrado': total_cobrado,
-    #    'total_pagado': total_pagado,
-    #    'cobros_detalle': cobros_detalle,
-    #    'pagos_detalle': pagos_detalle,
-    #    'balance_caja': total_cobrado - total_pagado
-    #}
+    # Etiquetas legibles para los chips seleccionados de rubros_flujo
+    rubros_labels_map = dict(tipos_flujo_meta)
+    for cat in categorias_tesoreria:
+        rubros_labels_map[f"CAT:{cat.id}"] = cat.nombre
 
     # --- 6. PROCESAMIENTO DE TOTALES PARA EL RESUMEN (CON DEVOLUCIONES) ---
     cobros_detalle = {}
@@ -3982,7 +4052,7 @@ def reporte_operaciones_detallado():
     for m in movimientos_todos:
         nombre_caja = m.caja.nombre
         tipo_caja = m.caja.tipo or 'FISICA'
-        
+
         # Identificar si es una devolución de dinero por caja
         if m.metodo_detalle == 'DEVOLUCION':
             total_devoluciones += m.monto
@@ -4002,8 +4072,8 @@ def reporte_operaciones_detallado():
 
     resumen = {
         'ventas_total': ventas_total_bruto,
-        'devoluciones_total': total_devoluciones,                          # <--- NUEVO
-        'ventas_netas': ventas_total_bruto - total_devoluciones,           # <--- NUEVO: Ventas reales descontadas
+        'devoluciones_total': total_devoluciones,
+        'ventas_netas': ventas_total_bruto - total_devoluciones,
         'compras_total': sum(c.total for c in compras),
         'total_cobrado': total_cobrado,
         'total_pagado': total_pagado,
@@ -4012,12 +4082,10 @@ def reporte_operaciones_detallado():
         'balance_caja': total_cobrado - total_pagado
     }
 
-    
-    
     # 7. DATOS PARA FILTROS
     sucursales = Sucursal.query.filter_by(activo=True).all()
     clientes = Cliente.query.filter_by(activo=True).order_by(Cliente.razon_social).all()
-    
+
     # Selector de cajas dinámico según sucursal
     if sucursal_id:
         cajas_dropdown = Caja.query.filter_by(sucursal_id=sucursal_id).all()
@@ -4031,23 +4099,30 @@ def reporte_operaciones_detallado():
     pagos_lista = [m for m in movimientos_todos if m.tipo == 'EGRESO']
 
     return render_template('admin/reporte_operaciones_detallado.html',
-                           ventas=ventas, 
-                           compras=compras, 
+                           ventas=ventas,
+                           compras=compras,
                            cobranzas=cobranzas_lista,
                            pagos=pagos_lista,
                            movimientos=movimientos_todos,
-                           resumen=resumen, 
-                           sucursales=sucursales, 
-                           clientes=clientes, 
+                           resumen=resumen,
+                           sucursales=sucursales,
+                           clientes=clientes,
                            cajas=cajas_dropdown,
+                           motivos_disponibles=motivos_disponibles,
+                           motivos_sel=motivos_sel,
+                           categorias_tesoreria=categorias_tesoreria,
+                           categorias_map=categorias_map,
+                           rubros_sel=rubros_sel,
+                           rubros_labels_map=rubros_labels_map,
                            filtros={
-                               'desde': desde, 
-                               'hasta': hasta, 
-                               'sucursal_id': sucursal_id, 
+                               'desde': desde or '',
+                               'hasta': hasta or '',
+                               'sucursal_id': sucursal_id,
                                'caja_id': caja_id,
-                               'cliente_id': cliente_id
+                               'cliente_id': cliente_id,
+                               'motivos': motivos_sel,
+                               'rubros_flujo': rubros_sel
                            })
-    
     
     
 @admin_bp.route('/devoluciones')

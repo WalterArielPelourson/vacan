@@ -9,7 +9,7 @@
 <!-- PANEL DE FILTROS AVANZADOS -->
 <div class="card shadow-sm mb-4 border-0">
     <div class="card-body bg-light border-start border-pink border-4 rounded-end">
-        <form action="{{ url_for('admin.reporte_operaciones_detallado') }}" method="GET" class="row g-3 align-items-end">
+        <form id="formFiltrosAuditoria" action="{{ url_for('admin.reporte_operaciones_detallado') }}" method="GET" class="row g-3 align-items-end">
             <div class="col-md-2">
                 <label class="form-label small fw-bold">DESDE:</label>
                 <input type="date" name="desde" class="form-control form-control-sm" value="{{ filtros.desde }}">
@@ -47,8 +47,206 @@
             </div>
             <div class="col-md-2 d-flex gap-1">
                 <button type="submit" class="btn btn-vacan btn-sm flex-grow-1">Procesar</button>
-                <a href="{{ url_for('admin.reporte_operaciones_detallado') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-clockwise"></i></a>
+                <a href="{{ url_for('admin.reporte_operaciones_detallado') }}" class="btn btn-outline-secondary btn-sm" title="Restablecer filtros">
+                    <i class="bi bi-arrow-clockwise"></i>
+                </a>
             </div>
+
+            <!-- SEGUNDA FILA: MULTI-SELECTORES DE FLUJO (SUBRUBROS/COBROS/PAGOS + MOTIVOS) -->
+            <div class="col-md-5">
+                <label class="form-label small fw-bold">SUBRUBROS DE TESORERÍA Y COBROS / PAGOS (1 o varios):</label>
+                <div class="dropdown w-100">
+                    <button class="btn btn-sm btn-white border bg-white w-100 text-start d-flex justify-content-between align-items-center"
+                            type="button"
+                            id="btnDropdownRubros"
+                            data-bs-toggle="dropdown"
+                            data-bs-auto-close="outside"
+                            aria-expanded="false">
+                        <span id="textoDropdownRubros" class="text-truncate">
+                            {% if rubros_sel|length == 0 %}
+                                Todos (Cobros, Pagos y Subrubros de Caja)
+                            {% elif rubros_sel|length == 1 %}
+                                {{ rubros_labels_map.get(rubros_sel[0], rubros_sel[0]) }}
+                            {% else %}
+                                {{ rubros_sel|length }} rubros / tipos seleccionados
+                            {% endif %}
+                        </span>
+                        <i class="bi bi-chevron-down small ms-2"></i>
+                    </button>
+
+                    <div class="dropdown-menu w-100 p-2 shadow" aria-labelledby="btnDropdownRubros" style="min-width: 340px;">
+                        <div class="input-group input-group-sm mb-2">
+                            <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+                            <input type="text" id="buscarRubroInput" class="form-control" placeholder="Buscar subrubro, proveedor o cliente...">
+                        </div>
+
+                        <div class="d-flex justify-content-between mb-2 pb-1 border-bottom">
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-pink fw-bold" id="btnMarcarTodosRubros">
+                                Marcar visibles
+                            </button>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-secondary" id="btnLimpiarRubros">
+                                Limpiar selección
+                            </button>
+                        </div>
+
+                        <div id="listaRubrosScroll" style="max-height: 270px; overflow-y: auto;">
+                            <div class="px-2 py-1 text-uppercase text-muted fw-bold border-bottom bg-light" style="font-size: 0.68rem;">
+                                Flujo Comercial (Clientes / Proveedores / Caja)
+                            </div>
+
+                            {% set flujo_opciones = [
+                                ('TIPO:COBROS_CLIENTES', 'Cobros a Clientes (Cta. Cte.)', 'bi-person-check text-success'),
+                                ('TIPO:COBROS_VENTAS_POS', 'Cobros de Ventas POS', 'bi-cart-check text-success'),
+                                ('TIPO:PAGOS_PROVEEDORES', 'Pagos a Proveedores', 'bi-truck text-danger'),
+                                ('TIPO:DEVOLUCIONES', 'Devoluciones / Reintegros', 'bi-arrow-return-left text-warning'),
+                                ('TIPO:CHEQUES_ARQUEOS', 'Cheques y Ajustes de Arqueo', 'bi-journal-check text-info')
+                            ] %}
+
+                            {% for val, label, icono in flujo_opciones %}
+                            <label class="dropdown-item d-flex align-items-center gap-2 py-1 px-2 rounded rubro-item-row" style="cursor: pointer; white-space: normal;">
+                                <input type="checkbox"
+                                       class="form-check-input mt-0 rubro-checkbox flex-shrink-0"
+                                       name="rubros_flujo"
+                                       value="{{ val }}"
+                                       data-label="{{ label }}"
+                                       {% if val in rubros_sel %}checked{% endif %}>
+                                <i class="bi {{ icono }} small flex-shrink-0"></i>
+                                <span class="small fw-semibold">{{ label }}</span>
+                            </label>
+                            {% endfor %}
+
+                            <div class="px-2 py-1 mt-2 text-uppercase text-muted fw-bold border-bottom border-top bg-light" style="font-size: 0.68rem;">
+                                Subrubros / Categorías de Caja y Tesorería
+                            </div>
+
+                            {% for cat in categorias_tesoreria %}
+                            {% set cat_val = 'CAT:' ~ cat.id %}
+                            <label class="dropdown-item d-flex align-items-center justify-content-between gap-2 py-1 px-2 rounded rubro-item-row" style="cursor: pointer; white-space: normal;">
+                                <span class="d-flex align-items-center gap-2">
+                                    <input type="checkbox"
+                                           class="form-check-input mt-0 rubro-checkbox flex-shrink-0"
+                                           name="rubros_flujo"
+                                           value="{{ cat_val }}"
+                                           data-label="{{ cat.nombre }}"
+                                           {% if cat_val in rubros_sel %}checked{% endif %}>
+                                    <i class="bi bi-tag text-secondary small flex-shrink-0"></i>
+                                    <span class="small">{{ cat.nombre }}</span>
+                                </span>
+                                {% if cat.tipo is defined and cat.tipo %}
+                                <span class="badge {% if cat.tipo == 'INGRESO' %}bg-success-subtle text-success{% else %}bg-danger-subtle text-danger{% endif %}" style="font-size: 0.62rem;">
+                                    {{ cat.tipo }}
+                                </span>
+                                {% endif %}
+                            </label>
+                            {% else %}
+                            <div class="text-muted small fst-italic px-2 py-1">No hay subrubros de tesorería cargados.</div>
+                            {% endfor %}
+
+                            <label class="dropdown-item d-flex align-items-center gap-2 py-1 px-2 rounded rubro-item-row border-top mt-1" style="cursor: pointer; white-space: normal;">
+                                <input type="checkbox"
+                                       class="form-check-input mt-0 rubro-checkbox flex-shrink-0"
+                                       name="rubros_flujo"
+                                       value="CAT:SIN_CATEGORIA"
+                                       data-label="Manuales sin Subrubro"
+                                       {% if 'CAT:SIN_CATEGORIA' in rubros_sel %}checked{% endif %}>
+                                <i class="bi bi-dash-circle text-muted small flex-shrink-0"></i>
+                                <span class="small text-muted">Movimientos Manuales sin subrubro</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-5">
+                <label class="form-label small fw-bold">MOTIVOS DE MOVIMIENTO (1 o varios):</label>
+                <div class="dropdown w-100">
+                    <button class="btn btn-sm btn-white border bg-white w-100 text-start d-flex justify-content-between align-items-center"
+                            type="button"
+                            id="btnDropdownMotivos"
+                            data-bs-toggle="dropdown"
+                            data-bs-auto-close="outside"
+                            aria-expanded="false">
+                        <span id="textoDropdownMotivos" class="text-truncate">
+                            {% if motivos_sel|length == 0 %}
+                                Todos los Motivos ({{ motivos_disponibles|length }})
+                            {% elif motivos_sel|length == 1 %}
+                                {{ motivos_sel[0] }}
+                            {% else %}
+                                {{ motivos_sel|length }} motivos seleccionados
+                            {% endif %}
+                        </span>
+                        <i class="bi bi-chevron-down small ms-2"></i>
+                    </button>
+
+                    <div class="dropdown-menu w-100 p-2 shadow" aria-labelledby="btnDropdownMotivos" style="min-width: 320px;">
+                        <div class="input-group input-group-sm mb-2">
+                            <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+                            <input type="text" id="buscarMotivoInput" class="form-control" placeholder="Filtrar motivo...">
+                        </div>
+
+                        <div class="d-flex justify-content-between mb-2 pb-1 border-bottom">
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-pink fw-bold" id="btnMarcarTodosMotivos">
+                                Marcar visibles
+                            </button>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-secondary" id="btnLimpiarMotivos">
+                                Limpiar selección
+                            </button>
+                        </div>
+
+                        <div id="listaMotivosScroll" style="max-height: 250px; overflow-y: auto;">
+                            {% if motivos_disponibles %}
+                                {% for mot in motivos_disponibles %}
+                                <label class="dropdown-item d-flex align-items-center gap-2 py-1 px-2 rounded motivo-item-row" style="cursor: pointer; white-space: normal;">
+                                    <input type="checkbox"
+                                           class="form-check-input mt-0 motivo-checkbox flex-shrink-0"
+                                           name="motivos"
+                                           value="{{ mot }}"
+                                           data-label="{{ mot }}"
+                                           {% if mot in motivos_sel %}checked{% endif %}>
+                                    <span class="small">{{ mot }}</span>
+                                </label>
+                                {% endfor %}
+                            {% else %}
+                                <div class="text-muted small text-center py-2">Sin motivos en el período</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-2 d-flex align-items-end">
+                <button type="submit" class="btn btn-outline-dark btn-sm w-100">
+                    <i class="bi bi-funnel-fill me-1"></i> Aplicar Filtros
+                </button>
+            </div>
+
+            {% if rubros_sel or motivos_sel %}
+            <div class="col-12 mt-2 d-flex flex-column gap-1">
+                {% if rubros_sel %}
+                <div class="d-flex flex-wrap align-items-center gap-1" id="chipsRubrosSeleccionados">
+                    <span class="small text-muted fw-bold me-1">Rubros / Flujo:</span>
+                    {% for rub in rubros_sel %}
+                    <span class="badge bg-dark text-white d-inline-flex align-items-center gap-1 py-1 px-2">
+                        {{ rubros_labels_map.get(rub, rub) }}
+                        <button type="button" class="btn-close btn-close-white quitar-rubro-chip" data-value="{{ rub }}" style="font-size: 0.55rem;" aria-label="Quitar"></button>
+                    </span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                {% if motivos_sel %}
+                <div class="d-flex flex-wrap align-items-center gap-1" id="chipsMotivosSeleccionados">
+                    <span class="small text-muted fw-bold me-1">Motivos activos:</span>
+                    {% for mot in motivos_sel %}
+                    <span class="badge bg-pink-soft text-pink border border-pink d-inline-flex align-items-center gap-1 py-1 px-2">
+                        {{ mot }}
+                        <button type="button" class="btn-close quitar-motivo-chip" data-value="{{ mot }}" style="font-size: 0.55rem;" aria-label="Quitar"></button>
+                    </span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
         </form>
     </div>
 </div>
@@ -68,6 +266,8 @@
                     </span>
                     <span class="fw-bold text-success small">${{ "{:,.2f}".format(data.monto) }}</span>
                 </div>
+                {% else %}
+                <p class="text-muted small fst-italic mb-2">Sin ingresos registrados para los filtros actuales.</p>
                 {% endfor %}
                 <div class="d-flex justify-content-between border-top pt-2 mt-2">
                     <span class="fw-bold">TOTAL ENTRADO:</span>
@@ -90,6 +290,8 @@
                     </span>
                     <span class="fw-bold text-danger small">${{ "{:,.2f}".format(data.monto) }}</span>
                 </div>
+                {% else %}
+                <p class="text-muted small fst-italic mb-2">Sin egresos registrados para los filtros actuales.</p>
                 {% endfor %}
                 <div class="d-flex justify-content-between border-top pt-2 mt-2">
                     <span class="fw-bold">TOTAL SALIDO:</span>
@@ -99,230 +301,377 @@
         </div>
     </div>
 
-    <!-- BALANCE -->
+    <!-- FLUJO NETO Y FACTURACIÓN -->
     <div class="col-md-4">
-        <div class="card bg-dark text-white shadow-sm h-100">
-            <div class="card-body border-start border-pink border-4 rounded-end">
-                <h6 class="text-pink small text-uppercase fw-bold">Liquidez del Periodo</h6>
-                <h2 class="fw-bold mt-2">${{ "{:,.2f}".format(resumen.balance_caja) }}</h2>
-                <div class="mt-3">
-                    <span class="badge {% if resumen.balance_caja < 0 %}bg-danger{% else %}bg-success{% endif %} p-2">
-                        {% if resumen.balance_caja < 0 %}DÉFICIT OPERATIVO{% else %}SUPERÁVIT OPERATIVO{% endif %}
-                    </span>
+        <div class="card shadow-sm border-0 h-100 bg-dark text-white">
+            <div class="card-body d-flex flex-column justify-content-between">
+                <div>
+                    <h6 class="text-muted small text-uppercase fw-bold mb-2">Flujo Neto de Fondos (Período)</h6>
+                    <h2 class="fw-bold {% if resumen.balance_caja >= 0 %}text-info{% else %}text-danger{% endif %} mb-3">
+                        ${{ "{:,.2f}".format(resumen.balance_caja) }}
+                    </h2>
                 </div>
-                <small class="d-block mt-3 text-muted italic">* Incluye cobranzas de Cta. Cte. y ventas contado.</small>
+                <div class="border-top border-secondary pt-2 small">
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-light">Ventas Brutas:</span>
+                        <span class="fw-bold">${{ "{:,.2f}".format(resumen.ventas_total) }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-warning">Devoluciones Reintegradas:</span>
+                        <span class="fw-bold text-warning">-${{ "{:,.2f}".format(resumen.devoluciones_total) }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-info">Ventas Netas:</span>
+                        <span class="fw-bold text-info">${{ "{:,.2f}".format(resumen.ventas_netas) }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <span class="text-light">Compras a Proveedores:</span>
+                        <span class="fw-bold">${{ "{:,.2f}".format(resumen.compras_total) }}</span>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 </div>
 
-<!-- TABS DE DETALLE -->
-<ul class="nav nav-tabs mb-3" id="reporteTab" role="tablist">
+<!-- PESTAÑAS DE AUDITORÍA DETALLADA -->
+<ul class="nav nav-tabs fw-bold" id="myTab" role="tablist">
     <li class="nav-item">
-        <button class="nav-link active fw-bold text-dark" data-bs-toggle="tab" data-bs-target="#ventas">VENTAS (Facturación)</button>
+        <button class="nav-link active text-dark" data-bs-toggle="tab" data-bs-target="#ventas" type="button">
+            Ventas ({{ ventas|length }})
+        </button>
     </li>
     <li class="nav-item">
-        <button class="nav-link fw-bold text-dark" data-bs-toggle="tab" data-bs-target="#compras">COMPRAS (Proveedores)</button>
+        <button class="nav-link text-dark" data-bs-toggle="tab" data-bs-target="#compras" type="button">
+            Compras ({{ compras|length }})
+        </button>
     </li>
     <li class="nav-item">
-        <button class="nav-link fw-bold text-primary" data-bs-toggle="tab" data-bs-target="#cobranzas_tab">DETALLE COBRANZAS</button>
+        <button class="nav-link text-dark" data-bs-toggle="tab" data-bs-target="#cobranzas_tab" type="button">
+            Cobranzas / Ingresos ({{ cobranzas|length }})
+        </button>
     </li>
     <li class="nav-item">
-        <button class="nav-link fw-bold text-danger" data-bs-toggle="tab" data-bs-target="#pagos_tab">DETALLE PAGOS</button>
+        <button class="nav-link text-dark" data-bs-toggle="tab" data-bs-target="#pagos_tab" type="button">
+            Pagos / Egresos ({{ pagos|length }})
+        </button>
     </li>
 </ul>
 
-<div class="tab-content" id="reporteTabContent">
+<div class="tab-content bg-white p-3 shadow-sm border-bottom border-start border-end rounded-bottom">
     
-    <!-- PESTAÑA 1: VENTAS REALIZADAS -->
+    <!-- 1. TABLA DE VENTAS -->
     <div class="tab-pane fade show active" id="ventas">
-        <div class="card shadow-sm border-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0" style="font-size: 0.85rem;">
-                    <thead class="table-dark">
-                        <tr>
-                            <th>Fecha/ID</th>
-                            <th>Cliente</th>
-                            <th>Detalle de Productos</th>
-                            <th class="text-end">Total Facturado</th>
-                            <th class="text-center">Estado</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for v in ventas %}
-                        <tr>
-                            <td><strong>#{{ v.id }}</strong><br><small>{{ v.fecha.strftime('%d/%m/%Y %H:%M') }}</small></td>
-                            <td><span class="fw-bold text-uppercase">{{ v.cliente.razon_social }}</span><br><small>{{ v.sucursal.nombre }}</small></td>
-                            <td>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light small text-uppercase">
+                    <tr>
+                        <th>ID / Fecha</th>
+                        <th>Cliente / Sucursal</th>
+                        <th>Productos Vendidos</th>
+                        <th class="text-end">Total</th>
+                        <th class="text-center">Estado Pago</th>
+                    </tr>
+                </thead>
+                <tbody class="small">
+                    {% for v in ventas %}
+                    <tr>
+                        <td><strong>#{{ v.id }}</strong><br><span class="text-muted">{{ v.fecha.strftime('%d/%m/%y %H:%M') }}</span></td>
+                        <td>
+                            <div class="fw-bold">{{ v.cliente.razon_social if v.cliente else 'Cons. Final' }}</div>
+                            <span class="badge bg-light text-dark border">{{ v.sucursal.nombre }}</span>
+                        </td>
+                        <td>
+                            <ul class="list-unstyled mb-0" style="font-size: 0.78rem;">
                                 {% for d in v.detalles %}
-                                <div class="small"><span class="text-pink fw-bold">{{ d.repuesto.sku if d.repuesto else 'MAN' }}</span> {{ d.nombre_item }} (x{{ d.cantidad }})</div>
+                                <li>• <strong>{{ d.cantidad }}x</strong> {{ d.repuesto.nombre if d.repuesto else (d.nombre_item or 'Ítem Manual') }}</li>
                                 {% endfor %}
-                            </td>
-                            <td class="text-end fw-bold">${{ "{:,.2f}".format(v.total) }}</td>
-                            <td class="text-center">
-                                {% if v.esta_pagada %}
-                                    <span class="badge bg-success">PAGADO</span>
-                                {% else %}
-                                    <span class="badge bg-warning text-dark">PENDIENTE ${{ "{:,.2f}".format(v.total - v.total_pagado) }}</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+                            </ul>
+                        </td>
+                        <td class="text-end fw-bold">${{ "{:,.2f}".format(v.total) }}</td>
+                        <td class="text-center">
+                            {% if v.esta_pagada %}
+                                <span class="badge bg-success">PAGADA</span>
+                            {% else %}
+                                <span class="badge bg-danger">PENDIENTE (${{ "{:,.2f}".format(v.total - (v.total_pagado or 0)) }})</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-3">Sin ventas registradas en este rango.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
     </div>
 
-    <!-- PESTAÑA 2: COMPRAS A PROVEEDORES -->
+    <!-- 2. TABLA DE COMPRAS (DETALLE COMPLETO Y TRAZABILIDAD DE PAGOS) -->
     <div class="tab-pane fade" id="compras">
-        <div class="card shadow-sm border-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0" style="font-size: 0.85rem;">
-                    <thead class="table-dark">
-                        <tr>
-                            <th style="width: 180px;">Factura / Proveedor</th>
-                            <th>Items Comprados</th>
-                            <th style="min-width: 250px;">Pagos Realizados (Caja / Banco)</th>
-                            <th class="text-end">Total Facturado</th>
-                            <th class="text-center">Estado</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for c in compras %}
-                        <tr>
-                            <td>
-                                <span class="fw-bold text-pink">#{{ c.nro_factura }}</span><br>
-                                <div class="text-uppercase fw-bold small my-1 text-dark">
-                                    <i class="bi bi-truck text-muted"></i> {{ c.proveedor.razon_social }}
-                                </div>
-                                <small class="text-muted">{{ c.fecha.strftime('%d/%m/%Y') }}</small>
-                            </td>
-                            <td>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light small text-uppercase">
+                    <tr>
+                        <th>Factura / Proveedor</th>
+                        <th>Mercadería Ingresada</th>
+                        <th>Historial de Pagos y Medios</th>
+                        <th class="text-end">Total / Saldo</th>
+                    </tr>
+                </thead>
+                <tbody class="small">
+                    {% for c in compras %}
+                    <tr>
+                        <td>
+                            <span class="fw-bold text-dark">{{ c.nro_factura }}</span><br>
+                            <span class="fw-bold text-pink">{{ c.proveedor.razon_social }}</span><br>
+                            <small class="text-muted">{{ c.fecha.strftime('%d/%m/%Y') }}</small>
+                        </td>
+                        <td>
+                            <ul class="list-unstyled mb-0" style="font-size: 0.78rem;">
                                 {% for d in c.detalles %}
-                                <div class="mb-1 border-bottom border-light pb-1 small">
-                                    <span class="text-pink fw-bold">{{ d.repuesto.sku if d.repuesto else 'S/C' }}</span> 
-                                    {{ d.nombre_item }} (x{{ d.cantidad }})
-                                </div>
+                                <li>• <strong>{{ d.cantidad }}x</strong> {{ d.repuesto.nombre if d.repuesto else 'Ítem' }} (${{ "{:,.2f}".format(d.costo_unitario) }})</li>
                                 {% endfor %}
-                            </td>
-                            <td>
-                                <div class="p-2 bg-light rounded border border-secondary-subtle">
-                                    {% if c.movimiento_cta and c.movimiento_cta.detalles_pago %}
-                                        {% for m in c.movimiento_cta.detalles_pago %}
-                                        <div class="d-flex justify-content-between mb-1 pb-1 border-bottom border-white">
-                                            <span class="small fw-bold">
-                                                <i class="bi {% if m.caja.tipo == 'VIRTUAL' %}bi-bank text-info{% else %}bi-wallet2 text-secondary{% endif %}"></i> 
-                                                {{ m.caja.nombre }}:
-                                            </span>
-                                            <span class="fw-bold text-danger">-${{ "{:,.2f}".format(m.monto) }}</span>
-                                        </div>
-                                        {% endfor %}
-                                    {% else %}
-                                        <div class="text-muted small italic text-center">Sin pagos de tesorería.</div>
-                                    {% endif %}
-                                    
-                                    {% if c.total > (c.total_pagado + 0.01) %}
-                                    <div class="text-warning border-top mt-1 pt-1 d-flex justify-content-between fw-bold">
-                                        <span class="small">SALDO DEUDA:</span>
-                                        <span>${{ "{:,.2f}".format(c.total - c.total_pagado) }}</span>
-                                    </div>
-                                    {% endif %}
-                                </div>
-                            </td>
-                            <td class="text-end fw-bold text-dark">${{ "{:,.2f}".format(c.total) }}</td>
-                            <td class="text-center">
-                                {% if c.esta_pagada %}
-                                    <span class="badge bg-success">PAGADA</span>
-                                {% else %}
-                                    <span class="badge bg-danger">PENDIENTE</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+                            </ul>
+                        </td>
+                        <td>
+                            {% if c.movimiento_cta and c.movimiento_cta.detalles_pago %}
+                                {% for dp in c.movimiento_cta.detalles_pago %}
+                                    <span class="badge bg-light text-dark border mb-1">
+                                        {{ dp.caja.nombre }} ({{ dp.metodo_detalle }}): ${{ "{:,.2f}".format(dp.monto) }}
+                                    </span>
+                                {% endfor %}
+                            {% else %}
+                                <span class="text-muted italic">Sin pagos imputados aún</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="fw-bold">${{ "{:,.2f}".format(c.total) }}</div>
+                            {% set saldo_c = c.total - (c.total_pagado or 0) %}
+                            {% if not c.esta_pagada %}
+                                <span class="badge bg-warning text-dark">Debe: ${{ "{:,.2f}".format(saldo_c) }}</span>
+                            {% else %}
+                                <span class="badge bg-success">SALDADA</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" class="text-center text-muted py-3">Sin compras registradas en este rango.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
     </div>
 
-    <!-- PESTAÑA 3: COBRANZAS REALES (DINERO ENTRANTE) -->
+    <!-- 3. TABLA DE COBRANZAS (INGRESOS REALES) -->
     <div class="tab-pane fade" id="cobranzas_tab">
-        <div class="card shadow-sm border-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0" style="font-size: 0.85rem;">
-                    <thead class="table-success text-dark">
-                        <tr>
-                            <th>Fecha</th>
-                            <th>Cuenta de Destino</th>
-                            <th>Cliente / Concepto</th>
-                            <th>Método</th>
-                            <th class="text-end">Importe Recibido</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for c in cobranzas %}
-                        <tr>
-                            <td>{{ c.fecha.strftime('%d/%m/%Y %H:%M') }}</td>
-                            <td>
-                                <i class="bi {% if c.caja.tipo == 'VIRTUAL' %}bi-bank text-info{% else %}bi-wallet2 text-secondary{% endif %}"></i>
-                                <strong>{{ c.caja.nombre }}</strong>
-                            </td>
-                            <td><span class="text-uppercase fw-bold">{{ c.motivo }}</span></td>
-                            <td><span class="badge bg-light text-dark border">{{ c.metodo_detalle }}</span></td>
-                            <td class="text-end text-success fw-bold" style="font-size: 1rem;">${{ "{:,.2f}".format(c.monto) }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle">
+                <thead class="table-light small text-uppercase">
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Cuenta / Caja Destino</th>
+                        <th>Subrubro / Origen</th>
+                        <th>Motivo / Origen</th>
+                        <th>Medio</th>
+                        <th class="text-end">Monto</th>
+                    </tr>
+                </thead>
+                <tbody class="small">
+                    {% for c in cobranzas %}
+                    <tr>
+                        <td>{{ c.fecha.strftime('%d/%m/%y %H:%M') }}</td>
+                        <td>
+                            <span class="badge {% if c.caja.tipo == 'VIRTUAL' %}bg-info text-dark{% else %}bg-secondary{% endif %}">
+                                {{ c.caja.nombre }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if c.categoria_id and categorias_map.get(c.categoria_id) %}
+                                <span class="badge bg-light text-dark border">{{ categorias_map.get(c.categoria_id) }}</span>
+                            {% elif 'Cobranza' in (c.motivo or '') %}
+                                <span class="badge bg-success-subtle text-success border border-success-subtle">Cobro a Cliente</span>
+                            {% elif c.venta_id or (c.motivo or '').startswith('Venta ') %}
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Venta POS</span>
+                            {% else %}
+                                <span class="text-muted small">-</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ c.motivo }}</td>
+                        <td><span class="badge bg-light text-dark border">{{ c.metodo_detalle }}</span></td>
+                        <td class="text-end fw-bold text-success">+${{ "{:,.2f}".format(c.monto) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-3">No hay cobranzas para los filtros seleccionados.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
     </div>
 
-    <!-- PESTAÑA 4: PAGOS REALIZADOS (DINERO SALIENTE) -->
+    <!-- 4. TABLA DE PAGOS (EGRESOS REALES) -->
     <div class="tab-pane fade" id="pagos_tab">
-        <div class="card shadow-sm border-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0" style="font-size: 0.85rem;">
-                    <thead class="table-danger text-dark">
-                        <tr>
-                            <th>Fecha</th>
-                            <th>Cuenta de Origen</th>
-                            <th>Proveedor / Motivo</th>
-                            <th>Método</th>
-                            <th class="text-end">Importe Pagado</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for p in pagos %}
-                        <tr>
-                            <td>{{ p.fecha.strftime('%d/%m/%Y %H:%M') }}</td>
-                            <td>
-                                <i class="bi {% if p.caja.tipo == 'VIRTUAL' %}bi-bank text-info{% else %}bi-wallet2 text-secondary{% endif %}"></i>
-                                <strong>{{ p.caja.nombre }}</strong>
-                            </td>
-                            <td class="text-uppercase fw-bold">{{ p.motivo }}</td>
-                            <td><span class="badge bg-light text-dark border">{{ p.metodo_detalle }}</span></td>
-                            <td class="text-end text-danger fw-bold" style="font-size: 1rem;">-${{ "{:,.2f}".format(p.monto) }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle">
+                <thead class="table-light small text-uppercase">
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Cuenta / Caja Origen</th>
+                        <th>Subrubro / Destino</th>
+                        <th>Motivo / Destino</th>
+                        <th>Medio</th>
+                        <th class="text-end">Monto</th>
+                    </tr>
+                </thead>
+                <tbody class="small">
+                    {% for p in pagos %}
+                    <tr>
+                        <td>{{ p.fecha.strftime('%d/%m/%y %H:%M') }}</td>
+                        <td>
+                            <span class="badge {% if p.caja.tipo == 'VIRTUAL' %}bg-info text-dark{% else %}bg-secondary{% endif %}">
+                                {{ p.caja.nombre }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if p.categoria_id and categorias_map.get(p.categoria_id) %}
+                                <span class="badge bg-light text-dark border">{{ categorias_map.get(p.categoria_id) }}</span>
+                            {% elif (p.motivo or '').startswith('Pago a Prov') or (p.motivo or '').startswith('Endoso Cheque') %}
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Pago a Proveedor</span>
+                            {% elif p.metodo_detalle == 'DEVOLUCION' or 'Devoluci' in (p.motivo or '') %}
+                                <span class="badge bg-warning-subtle text-dark border border-warning-subtle">Devolución</span>
+                            {% else %}
+                                <span class="text-muted small">-</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ p.motivo }}</td>
+                        <td><span class="badge bg-light text-dark border">{{ p.metodo_detalle }}</span></td>
+                        <td class="text-end fw-bold text-danger">-${{ "{:,.2f}".format(p.monto) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-3">No hay pagos/egresos para los filtros seleccionados.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
     </div>
-
 </div>
 
 <style>
-    .text-pink { color: #e83e8c !important; }
-    .btn-vacan { background-color: #e83e8c; color: white; border: none; }
-    .btn-vacan:hover { background-color: #d81b60; color: white; }
-    .nav-tabs .nav-link.active { 
-        border-top: 3px solid #e83e8c !important; 
-        color: #e83e8c !important;
-    }
-    .card-header-vacan { background-color: #212529; border-bottom: 3px solid #e83e8c; }
+    .text-pink { color: #e91e63; }
+    .border-pink { border-color: #e91e63 !important; }
+    .bg-pink-soft { background-color: rgba(233, 30, 99, 0.10); }
+    .btn-vacan { background-color: #e91e63; color: white; border: none; font-weight: bold; }
+    .btn-vacan:hover { background-color: #c2185b; color: white; }
+    .nav-tabs .nav-link.active { border-bottom: 3px solid #e91e63 !important; color: #e91e63 !important; }
+    .card-header-vacan { background-color: #2c2c2c; color: white; font-weight: bold; border-bottom: 2px solid #e91e63; }
     .italic { font-style: italic; }
+    .motivo-item-row:hover, .rubro-item-row:hover { background-color: #fdf2f6; }
 </style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const formFiltros = document.getElementById('formFiltrosAuditoria');
+
+    function initMultiSelectFilter(cfg) {
+        const searchInput = document.getElementById(cfg.searchId);
+        const btnMarcar = document.getElementById(cfg.marcarId);
+        const btnLimpiar = document.getElementById(cfg.limpiarId);
+        const textoBtn = document.getElementById(cfg.textoId);
+        const rows = document.querySelectorAll(cfg.rowSelector);
+        const checkboxes = document.querySelectorAll(cfg.checkboxSelector);
+        const chipsClose = document.querySelectorAll(cfg.chipSelector);
+
+        function actualizarTexto() {
+            const marcados = Array.from(checkboxes).filter(cb => cb.checked);
+            if (marcados.length === 0) {
+                textoBtn.textContent = cfg.defaultLabel;
+            } else if (marcados.length === 1) {
+                textoBtn.textContent = marcados[0].dataset.label || marcados[0].value;
+            } else {
+                textoBtn.textContent = marcados.length + ' ' + cfg.pluralSuffix;
+            }
+        }
+
+        if (searchInput) {
+            searchInput.addEventListener('input', function () {
+                const q = this.value.trim().toLowerCase();
+                rows.forEach(row => {
+                    const txt = row.textContent.trim().toLowerCase();
+                    row.style.display = txt.includes(q) ? 'flex' : 'none';
+                });
+            });
+            searchInput.addEventListener('click', e => e.stopPropagation());
+        }
+
+        if (btnMarcar) {
+            btnMarcar.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                rows.forEach(row => {
+                    if (row.style.display !== 'none') {
+                        const cb = row.querySelector('input[type="checkbox"]');
+                        if (cb) cb.checked = true;
+                    }
+                });
+                actualizarTexto();
+            });
+        }
+
+        if (btnLimpiar) {
+            btnLimpiar.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                checkboxes.forEach(cb => cb.checked = false);
+                actualizarTexto();
+            });
+        }
+
+        checkboxes.forEach(cb => {
+            cb.addEventListener('change', actualizarTexto);
+        });
+
+        chipsClose.forEach(btn => {
+            btn.addEventListener('click', function () {
+                const val = this.dataset.value;
+                checkboxes.forEach(cb => {
+                    if (cb.value === val) cb.checked = false;
+                });
+                formFiltros.submit();
+            });
+        });
+
+        actualizarTexto();
+    }
+
+    initMultiSelectFilter({
+        searchId: 'buscarRubroInput',
+        marcarId: 'btnMarcarTodosRubros',
+        limpiarId: 'btnLimpiarRubros',
+        textoId: 'textoDropdownRubros',
+        rowSelector: '.rubro-item-row',
+        checkboxSelector: '.rubro-checkbox',
+        chipSelector: '.quitar-rubro-chip',
+        defaultLabel: 'Todos (Cobros, Pagos y Subrubros de Caja)',
+        pluralSuffix: 'rubros / tipos seleccionados'
+    });
+
+    initMultiSelectFilter({
+        searchId: 'buscarMotivoInput',
+        marcarId: 'btnMarcarTodosMotivos',
+        limpiarId: 'btnLimpiarMotivos',
+        textoId: 'textoDropdownMotivos',
+        rowSelector: '.motivo-item-row',
+        checkboxSelector: '.motivo-checkbox',
+        chipSelector: '.quitar-motivo-chip',
+        defaultLabel: 'Todos los Motivos ({{ motivos_disponibles|length }})',
+        pluralSuffix: 'motivos seleccionados'
+    });
+});
+</script>
 {% endblock %}
