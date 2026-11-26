@@ -1,0 +1,531 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+    .kpi-diario-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        transition: transform 0.15s ease;
+    }
+    .kpi-diario-card:hover {
+        transform: translateY(-2px);
+    }
+    .section-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        overflow: hidden;
+        margin-bottom: 1.25rem;
+    }
+    .scroll-body-print {
+        max-height: 360px;
+        overflow-y: auto;
+    }
+    .scroll-body-print-sm {
+        max-height: 300px;
+        overflow-y: auto;
+    }
+    @media print {
+        @page { size: A4 portrait; margin: 10mm; }
+        .no-print, .sidebar, nav, .navbar, #sidebar, header, footer { display: none !important; }
+        body {
+            background: #ffffff !important;
+            color: #0f172a !important;
+            font-size: 11px !important;
+        }
+        main, .main-content, .content-wrapper, .container-fluid {
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+        }
+        .section-card {
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 6px !important;
+            box-shadow: none !important;
+            overflow: visible !important;
+            break-inside: auto !important;
+            page-break-inside: auto !important;
+            margin-bottom: 10px !important;
+        }
+        .section-card .card-header {
+            background: #f1f5f9 !important;
+            color: #0f172a !important;
+            border-bottom: 1.5px solid #94a3b8 !important;
+            padding: 6px 10px !important;
+        }
+        .section-card .card-header h6,
+        .section-card .card-header i {
+            color: #0f172a !important;
+        }
+        .scroll-body-print,
+        .scroll-body-print-sm,
+        .table-responsive {
+            max-height: none !important;
+            overflow: visible !important;
+        }
+        .print-full-width {
+            flex: 0 0 100% !important;
+            max-width: 100% !important;
+            width: 100% !important;
+        }
+        .kpi-diario-card {
+            box-shadow: none !important;
+            border: 1px solid #cbd5e1 !important;
+            break-inside: avoid !important;
+        }
+        thead { display: table-header-group; }
+        tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+        .badge {
+            border: 1px solid #94a3b8 !important;
+            background: #f8fafc !important;
+            color: #0f172a !important;
+            font-weight: 700 !important;
+        }
+        * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    }
+</style>
+
+<div class="container-fluid py-3">
+
+    <!-- CABECERA Y FILTROS -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div>
+            <h3 class="fw-bold text-dark mb-1">
+                <i class="bi bi-calendar2-check-fill text-primary me-2"></i>Reporte Diario Operativo y Alertas del Día
+            </h3>
+            <p class="text-muted small mb-0">
+                Consolidado de vencimientos de cheques, cobranzas pendientes, pagos a proveedores, stock crítico, presupuestos y ventas del {{ fecha_ref.strftime('%d/%m/%Y') }}.
+            </p>
+        </div>
+        <div class="no-print d-flex flex-wrap gap-2">
+            <a href="{{ url_for('admin.reporte_diario_imprimir', fecha=fecha_str, dias=horizonte_dias, sucursal_id=f_sucursal or '') }}"
+               target="_blank"
+               class="btn btn-dark btn-sm fw-bold">
+                <i class="bi bi-printer me-1"></i> Imprimir / Guardar PDF (A4)
+            </a>
+            <a href="{{ url_for('admin.reporte_diario') }}" class="btn btn-outline-primary btn-sm fw-bold">
+                <i class="bi bi-arrow-clockwise me-1"></i> Hoy
+            </a>
+        </div>
+    </div>
+
+    <!-- BARRA DE FILTROS -->
+    <div class="card border-0 shadow-sm mb-4 no-print">
+        <div class="card-body bg-light rounded">
+            <form method="GET" action="{{ url_for('admin.reporte_diario') }}" class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-uppercase text-muted mb-1">Fecha de Corte</label>
+                    <input type="date" name="fecha" value="{{ fecha_str }}" class="form-control form-control-sm">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-uppercase text-muted mb-1">Anticipación de Alertas</label>
+                    <select name="dias" class="form-select form-select-sm">
+                        <option value="1" {% if horizonte_dias == 1 %}selected{% endif %}>Solo Vencidos + Hoy (1 día)</option>
+                        <option value="3" {% if horizonte_dias == 3 %}selected{% endif %}>Próximos 3 días</option>
+                        <option value="7" {% if horizonte_dias == 7 %}selected{% endif %}>Próximos 7 días</option>
+                        <option value="15" {% if horizonte_dias == 15 %}selected{% endif %}>Próximos 15 días</option>
+                        <option value="30" {% if horizonte_dias == 30 %}selected{% endif %}>Próximos 30 días</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold text-uppercase text-muted mb-1">Sucursal</label>
+                    <select name="sucursal_id" class="form-select form-select-sm" {% if current_user.rol in ['admin', 'vendedor'] %}disabled{% endif %}>
+                        <option value="">Todas las Sucursales (Consolidado Global)</option>
+                        {% for s in sucursales %}
+                        <option value="{{ s.id }}" {% if f_sucursal == s.id %}selected{% endif %}>{{ s.nombre }}</option>
+                        {% endfor %}
+                    </select>
+                    {% if current_user.rol in ['admin', 'vendedor'] %}
+                        <input type="hidden" name="sucursal_id" value="{{ current_user.sucursal_id }}">
+                    {% endif %}
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold">
+                        <i class="bi bi-funnel me-1"></i> Actualizar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- TARJETAS KPI RESUMEN -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="card kpi-diario-card h-100 shadow-sm border-start border-4 border-success">
+                <div class="card-body p-3">
+                    <div class="small text-muted fw-bold text-uppercase">Ventas Hoy ({{ resumen.ventas_hoy_cant }})</div>
+                    <div class="h5 fw-bold text-success mb-1">${{ "{:,.2f}".format(resumen.ventas_hoy_neto) }}</div>
+                    <small class="text-muted">Devs hoy: -${{ "{:,.2f}".format(resumen.devs_hoy_total) }}</small>
+                </div>
+            </div>
+        </div>
+
+        {% if current_user.rol in ['admin', 'superadmin'] %}
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="card kpi-diario-card h-100 shadow-sm border-start border-4 border-dark">
+                <div class="card-body p-3">
+                    <div class="small text-muted fw-bold text-uppercase">Flujo Caja Hoy</div>
+                    <div class="h5 fw-bold {{ 'text-success' if resumen.balance_hoy >= 0 else 'text-danger' }} mb-1">
+                        ${{ "{:,.2f}".format(resumen.balance_hoy) }}
+                    </div>
+                    <small class="text-muted">Ing: ${{ "{:,.0f}".format(resumen.ingresos_hoy) }} / Egr: ${{ "{:,.0f}".format(resumen.egresos_hoy) }}</small>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="card kpi-diario-card h-100 shadow-sm border-start border-4 border-warning">
+                <div class="card-body p-3">
+                    <div class="small text-muted fw-bold text-uppercase">Cheques ({{ resumen.cheques_cant }})</div>
+                    <div class="h5 fw-bold text-dark mb-1">${{ "{:,.2f}".format(resumen.total_cheques_alerta) }}</div>
+                    <small class="text-danger fw-semibold">Venc./Hoy: ${{ "{:,.2f}".format(resumen.total_cheques_hoy_vencidos) }}</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="card kpi-diario-card h-100 shadow-sm border-start border-4 border-danger">
+                <div class="card-body p-3">
+                    <div class="small text-muted fw-bold text-uppercase">A Cobrar ({{ resumen.cobros_cant }})</div>
+                    <div class="h5 fw-bold text-danger mb-1">${{ "{:,.2f}".format(resumen.total_cobros_alerta) }}</div>
+                    <small class="text-muted">Vencido: ${{ "{:,.2f}".format(resumen.total_cobros_vencidos) }}</small>
+                </div>
+            </div>
+        </div>
+
+        {% if current_user.rol in ['admin', 'superadmin'] %}
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="card kpi-diario-card h-100 shadow-sm border-start border-4 border-primary">
+                <div class="card-body p-3">
+                    <div class="small text-muted fw-bold text-uppercase">Proveedores ({{ resumen.prov_cant }})</div>
+                    <div class="h5 fw-bold text-primary mb-1">${{ "{:,.2f}".format(resumen.total_prov_alerta) }}</div>
+                    <small class="text-muted">Vencidos y próx. {{ horizonte_dias }}d</small>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="card kpi-diario-card h-100 shadow-sm border-start border-4 border-info">
+                <div class="card-body p-3">
+                    <div class="small text-muted fw-bold text-uppercase">Stock / Presupuestos</div>
+                    <div class="h5 fw-bold text-dark mb-1">{{ resumen.stock_alertas_total }} <small class="fs-6 text-muted">ítems</small></div>
+                    <small class="text-muted">Sin stk: {{ resumen.cant_sin_stock }} | Presup: {{ resumen.presos_cant }}</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BLOQUE 1: CHEQUES EN CARTERA POR VENCER / VENCIDOS -->
+    <div class="card section-card shadow-sm">
+        <div class="card-header bg-warning bg-opacity-25 d-flex justify-content-between align-items-center">
+            <h6 class="mb-0 fw-bold text-dark">
+                <i class="bi bi-wallet2 me-2"></i>1. Agenda de Cheques en Cartera (Vencidos, Hoy y Próximos {{ horizonte_dias }} días)
+            </h6>
+            <a href="{{ url_for('admin.cartera_cheques') }}" class="btn btn-sm btn-outline-dark fw-bold no-print">
+                Ir a Cartera de Cheques
+            </a>
+        </div>
+        <div class="card-body p-0">
+            {% if cheques_alerta %}
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Prioridad</th>
+                            <th>Vencimiento</th>
+                            <th>Tipo</th>
+                            <th>Banco / N° Cheque</th>
+                            <th>Cliente / Emisor</th>
+                            <th class="text-end">Importe</th>
+                            <th class="text-center no-print">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in cheques_alerta %}
+                        <tr>
+                            <td><span class="badge bg-{{ item.badge }}">{{ item.prioridad }}</span></td>
+                            <td class="fw-semibold">{{ item.cheque.fecha_vencimiento.strftime('%d/%m/%Y') }}</td>
+                            <td><span class="badge bg-light text-dark border">{{ item.cheque.tipo or 'FISICO' }}</span></td>
+                            <td><strong>{{ item.cheque.banco }}</strong> · #{{ item.cheque.numero }}</td>
+                            <td>{{ item.cliente_nombre }}</td>
+                            <td class="text-end fw-bold">${{ "{:,.2f}".format(item.cheque.monto or 0) }}</td>
+                            <td class="text-center no-print">
+                                <a href="{{ url_for('admin.cartera_cheques') }}" class="btn btn-xs btn-outline-primary">Gestionar</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="p-3 text-muted small">No hay cheques en cartera vencidos ni por vencer en los próximos {{ horizonte_dias }} días.</div>
+            {% endif %}
+
+            {% if cheques_rechazados %}
+            <div class="border-top bg-danger bg-opacity-10 px-3 py-2 small text-danger fw-semibold">
+                <i class="bi bi-exclamation-octagon-fill me-1"></i>
+                Atención: hay {{ cheques_rechazados|length }} cheque(s) en estado RECHAZADO en el historial reciente.
+                <a href="{{ url_for('admin.cartera_cheques', estado='RECHAZADO') }}" class="text-danger fw-bold ms-2 no-print">Ver rechazados</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <!-- BLOQUE 2: COBRANZAS URGENTES CLIENTES -->
+        <div class="col-lg-6 print-full-width">
+            <div class="card section-card shadow-sm h-100">
+                <div class="card-header bg-danger bg-opacity-10 d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold text-danger">
+                        <i class="bi bi-cash-coin me-2"></i>2. Cobranzas Urgentes de Clientes (Neto Post-Devolución)
+                    </h6>
+                    <span class="badge bg-danger">{{ cobros_alerta|length }} comp.</span>
+                </div>
+                <div class="card-body p-0 scroll-body-print">
+                    {% if cobros_alerta %}
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Estado</th>
+                                <th>Cliente</th>
+                                <th>Comp.</th>
+                                <th class="text-end">Saldo Real</th>
+                                <th class="text-center no-print">Ir</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for c in cobros_alerta %}
+                            <tr>
+                                <td>
+                                    {% if c.dias_para_vencer < 0 %}
+                                        <span class="badge bg-danger">Venc. {{ c.dias_para_vencer|abs }}d</span>
+                                    {% elif c.dias_para_vencer == 0 %}
+                                        <span class="badge bg-warning text-dark">Vence HOY</span>
+                                    {% else %}
+                                        <span class="badge bg-info text-dark">En {{ c.dias_para_vencer }}d</span>
+                                    {% endif %}
+                                </td>
+                                <td class="small fw-semibold">{{ c.nombre_cliente }}</td>
+                                <td class="small">#{{ c.venta.id }}<br><span class="text-muted">{{ c.fecha_vto.strftime('%d/%m/%Y') }}</span></td>
+                                <td class="text-end fw-bold text-danger">${{ "{:,.2f}".format(c.saldo) }}</td>
+                                <td class="text-center no-print">
+                                    {% if c.cliente %}
+                                    <a href="{{ url_for('admin.detalle_cta_cte', cliente_id=c.cliente.id) }}" class="btn btn-sm btn-outline-success py-0 px-2">Cobrar</a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <div class="p-3 text-muted small">Sin facturas vencidas ni por vencer dentro de los próximos {{ horizonte_dias }} días.</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- BLOQUE 3: VENCIMIENTOS CON PROVEEDORES -->
+        <div class="col-lg-6 print-full-width">
+            {% if current_user.rol in ['admin', 'superadmin'] %}
+            <div class="card section-card shadow-sm h-100">
+                <div class="card-header bg-primary bg-opacity-10 d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold text-primary">
+                        <i class="bi bi-truck me-2"></i>3. Pagos Pendientes a Proveedores
+                    </h6>
+                    <span class="badge bg-primary">{{ prov_alerta|length }} fact.</span>
+                </div>
+                <div class="card-body p-0 scroll-body-print">
+                    {% if prov_alerta %}
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Vto</th>
+                                <th>Proveedor</th>
+                                <th>Factura</th>
+                                <th class="text-end">Saldo</th>
+                                <th class="text-center no-print">Ir</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in prov_alerta %}
+                            <tr>
+                                <td>
+                                    {% if p.dias_diff < 0 %}
+                                        <span class="badge bg-danger">Venc. {{ p.dias_diff|abs }}d</span>
+                                    {% elif p.dias_diff == 0 %}
+                                        <span class="badge bg-warning text-dark">HOY</span>
+                                    {% else %}
+                                        <span class="badge bg-info text-dark">En {{ p.dias_diff }}d</span>
+                                    {% endif %}
+                                </td>
+                                <td class="small fw-semibold">{{ p.proveedor.razon_social if p.proveedor else 'Proveedor' }}</td>
+                                <td class="small">#{{ p.compra.nro_factura or p.compra.id }}<br><span class="text-muted">{{ p.vencimiento.strftime('%d/%m/%Y') }}</span></td>
+                                <td class="text-end fw-bold text-primary">${{ "{:,.2f}".format(p.saldo) }}</td>
+                                <td class="text-center no-print">
+                                    {% if p.proveedor %}
+                                    <a href="{{ url_for('admin.detalle_cta_cte_proveedor', id=p.proveedor.id) }}" class="btn btn-sm btn-outline-primary py-0 px-2">Pagar</a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <div class="p-3 text-muted small">Sin vencimientos próximos con proveedores en los próximos {{ horizonte_dias }} días.</div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- BLOQUE 4: STOCK CRÍTICO Y SIN STOCK -->
+    <div class="card section-card shadow-sm mt-3">
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+            <h6 class="mb-0 fw-bold">
+                <i class="bi bi-exclamation-triangle-fill text-warning me-2"></i>4. Alertas de Reposición de Stock (Agotados y Críticos)
+            </h6>
+            {% if current_user.rol in ['admin', 'superadmin', 'vendedor'] %}
+            <a href="{{ url_for('admin.modulo_compras') }}" class="btn btn-sm btn-warning text-dark fw-bold no-print">
+                Cargar Compra
+            </a>
+            {% endif %}
+        </div>
+        <div class="card-body p-0 scroll-body-print">
+            {% if stock_alertas %}
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Estado</th>
+                            <th>SKU</th>
+                            <th>Repuesto</th>
+                            <th>Sucursal</th>
+                            <th>Proveedor</th>
+                            <th class="text-center">Stock</th>
+                            <th class="text-center">Mínimo</th>
+                            <th class="text-center no-print">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for st in stock_alertas %}
+                        <tr>
+                            <td><span class="badge bg-{{ st.badge }}">{{ st.estado }}</span></td>
+                            <td class="font-monospace small">{{ st.repuesto.sku }}</td>
+                            <td class="small fw-semibold">{{ st.repuesto.nombre }}</td>
+                            <td class="small">{{ st.repuesto.sucursal.nombre if st.repuesto.sucursal else '-' }}</td>
+                            <td class="small">{{ st.repuesto.proveedor.razon_social if st.repuesto.proveedor else '-' }}</td>
+                            <td class="text-center fw-bold text-danger">{{ st.stock }}</td>
+                            <td class="text-center text-muted">{{ st.stock_min }}</td>
+                            <td class="text-center no-print">
+                                <a href="{{ url_for('inventory.editar_repuesto', id=st.repuesto.id) }}" class="btn btn-sm btn-outline-secondary py-0 px-2">Ver</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="p-3 text-muted small">Todos los artículos de la sucursal cuentan con stock por encima del mínimo.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <!-- BLOQUE 5: PRESUPUESTOS PENDIENTES -->
+        <div class="col-lg-6 print-full-width">
+            <div class="card section-card shadow-sm h-100">
+                <div class="card-header bg-warning bg-opacity-10 d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold text-dark">
+                        <i class="bi bi-file-earmark-text text-warning me-2"></i>5. Presupuestos Pendientes (${{ "{:,.2f}".format(resumen.total_presos) }})
+                    </h6>
+                    <a href="{{ url_for('inventory.lista_presupuestos') }}" class="btn btn-sm btn-outline-dark py-0 px-2 no-print">Ver todos</a>
+                </div>
+                <div class="card-body p-0 scroll-body-print-sm">
+                    {% if presupuestos_pendientes %}
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>#ID</th>
+                                <th>Cliente</th>
+                                <th>Antigüedad</th>
+                                <th class="text-end">Total</th>
+                                <th class="text-center no-print">POS</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in presupuestos_pendientes %}
+                            <tr>
+                                <td class="fw-bold">#{{ item.presupuesto.id }}</td>
+                                <td class="small">{{ item.presupuesto.cliente.razon_social if item.presupuesto.cliente else 'Consumidor Final' }}</td>
+                                <td>
+                                    <span class="badge {{ 'bg-danger' if item.por_vencer else 'bg-secondary' }}">
+                                        {{ item.antiguedad_dias }} d.
+                                    </span>
+                                </td>
+                                <td class="text-end fw-bold">${{ "{:,.2f}".format(item.presupuesto.total or 0) }}</td>
+                                <td class="text-center no-print">
+                                    <a href="{{ url_for('inventory.pos', recuperar_id=item.presupuesto.id, modo='facturar') }}" class="btn btn-sm btn-success py-0 px-2">Cobrar</a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <div class="p-3 text-muted small">No hay presupuestos pendientes de cierre.</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- BLOQUE 6: VENTAS DEL DÍA -->
+        <div class="col-lg-6 print-full-width">
+            <div class="card section-card shadow-sm h-100">
+                <div class="card-header bg-success bg-opacity-10 d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold text-success">
+                        <i class="bi bi-receipt me-2"></i>6. Operaciones Emitidas Hoy ({{ ventas_hoy|length }})
+                    </h6>
+                    {% if current_user.rol in ['admin', 'superadmin'] %}
+                    <a href="{{ url_for('admin.tesoreria_dashboard') }}" class="btn btn-sm btn-outline-success py-0 px-2 no-print">Tesorería</a>
+                    {% endif %}
+                </div>
+                <div class="card-body p-0 scroll-body-print-sm">
+                    {% if ventas_hoy %}
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Hora</th>
+                                <th>Comp.</th>
+                                <th>Cliente</th>
+                                <th class="text-end">Total</th>
+                                <th class="text-center no-print">Print</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for v in ventas_hoy %}
+                            <tr>
+                                <td class="small text-muted">{{ v.fecha.strftime('%H:%M') if v.fecha else '-' }}</td>
+                                <td class="small fw-bold">{{ v.tipo_comprobante or 'REMITO' }} #{{ v.id }}</td>
+                                <td class="small">{{ v.cliente.razon_social if v.cliente else 'Consumidor Final' }}</td>
+                                <td class="text-end fw-bold">${{ "{:,.2f}".format(v.total or 0) }}</td>
+                                <td class="text-center no-print">
+                                    <a href="{{ url_for('inventory.imprimir_comprobante', id=v.id, tipo='remito') }}" target="_blank" class="btn btn-sm btn-outline-dark py-0 px-2">
+                                        <i class="bi bi-printer"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <div class="p-3 text-muted small">Todavía no se registraron ventas en la fecha seleccionada.</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

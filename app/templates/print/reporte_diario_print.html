@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Parte Diario Operativo {{ fecha_ref.strftime('%d-%m-%Y') }} - Vacan Radiadores</title>
+    <style>
+        @page {
+            size: A4 portrait;
+            margin: 12mm 11mm 13mm 11mm;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: #eef1f5;
+            color: #111827;
+            font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+            font-size: 8.8pt;
+            line-height: 1.38;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        /* BARRA DE CONTROL SOLO PANTALLA */
+        .no-print-bar {
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            background: #111827;
+            color: #ffffff;
+            padding: 11px 20px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+        }
+
+        .bar-title {
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .bar-sub {
+            font-size: 11px;
+            color: #cbd5e1;
+        }
+
+        .btn-toolbar {
+            padding: 8px 15px;
+            border-radius: 5px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            border: 1px solid transparent;
+            text-decoration: none;
+        }
+
+        .btn-print {
+            background: #2563eb;
+            color: #ffffff;
+        }
+
+        .btn-close {
+            background: transparent;
+            color: #ffffff;
+            border-color: #64748b;
+        }
+
+        /* HOJA A4 */
+        .sheet-a4 {
+            width: 210mm;
+            margin: 18px auto 30px auto;
+            padding: 12mm 12mm 14mm 12mm;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            box-shadow: 0 6px 24px rgba(15, 23, 42, 0.10);
+        }
+
+        /* CABECERA */
+        .doc-header {
+            border-bottom: 2.5px solid #0f172a;
+            padding-bottom: 10px;
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 14px;
+        }
+
+        .doc-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .doc-logo {
+            height: 48px;
+            width: auto;
+            object-fit: contain;
+        }
+
+        .doc-brand h1 {
+            margin: 0;
+            font-size: 15pt;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .doc-brand p {
+            margin: 2px 0 0 0;
+            font-size: 8.8pt;
+            font-weight: 600;
+            color: #475569;
+        }
+
+        .doc-meta {
+            border: 1px solid #94a3b8;
+            background: #f8fafc;
+            border-radius: 4px;
+            padding: 6px 10px;
+            font-size: 8pt;
+            text-align: right;
+            min-width: 215px;
+        }
+
+        .doc-meta div {
+            margin-bottom: 2px;
+        }
+
+        /* GRILLA KPI 3x2 */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+
+        .kpi-box {
+            border: 1px solid #cbd5e1;
+            border-top: 3.5px solid #0f172a;
+            border-radius: 5px;
+            padding: 7px 10px;
+            background: #ffffff;
+            break-inside: avoid;
+        }
+
+        .kpi-box.green  { border-top-color: #15803d; }
+        .kpi-box.amber  { border-top-color: #d97706; }
+        .kpi-box.red    { border-top-color: #b91c1c; }
+        .kpi-box.blue   { border-top-color: #1d4ed8; }
+        .kpi-box.teal   { border-top-color: #0f766e; }
+
+        .kpi-label {
+            font-size: 7.4pt;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: #475569;
+            margin-bottom: 2px;
+        }
+
+        .kpi-val {
+            font-size: 12.5pt;
+            font-weight: 800;
+            color: #0f172a;
+            margin-bottom: 2px;
+        }
+
+        .kpi-sub {
+            font-size: 7.6pt;
+            color: #475569;
+        }
+
+        /* SECCIONES */
+        .report-sec {
+            margin-bottom: 13px;
+        }
+
+        .sec-title-bar {
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-left: 4px solid #0f172a;
+            padding: 5px 9px;
+            margin-bottom: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            break-after: avoid;
+            page-break-after: avoid;
+        }
+
+        .sec-title-bar.amber { border-left-color: #d97706; }
+        .sec-title-bar.red   { border-left-color: #b91c1c; }
+        .sec-title-bar.blue  { border-left-color: #1d4ed8; }
+        .sec-title-bar.green { border-left-color: #15803d; }
+
+        .sec-title-bar h2 {
+            margin: 0;
+            font-size: 9.8pt;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .sec-total-pill {
+            font-size: 8.2pt;
+            font-weight: 800;
+            color: #0f172a;
+            background: #ffffff;
+            border: 1px solid #94a3b8;
+            padding: 1px 8px;
+            border-radius: 3px;
+        }
+
+        /* TABLAS LIMPIAS */
+        table.print-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 8.1pt;
+        }
+
+        table.print-table thead {
+            display: table-header-group;
+        }
+
+        table.print-table th,
+        table.print-table td {
+            border: 1px solid #cbd5e1;
+            padding: 4px 6px;
+            vertical-align: middle;
+        }
+
+        table.print-table thead th {
+            background: #e2e8f0;
+            color: #0f172a;
+            font-weight: 800;
+            text-transform: uppercase;
+            font-size: 7.4pt;
+            text-align: left;
+        }
+
+        table.print-table tbody tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        table.print-table tbody tr:nth-child(even) {
+            background: #f8fafc;
+        }
+
+        table.print-table tfoot td {
+            background: #f1f5f9;
+            font-weight: 800;
+            border-top: 1.5px solid #475569;
+        }
+
+        .text-end { text-align: right !important; }
+        .text-center { text-align: center !important; }
+        .mono { font-family: Consolas, "Courier New", monospace; }
+
+        .tag {
+            display: inline-block;
+            font-size: 7.1pt;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 3px;
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            color: #0f172a;
+        }
+
+        .tag-danger  { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+        .tag-warning { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+        .tag-info    { background: #e0f2fe; border-color: #7dd3fc; color: #075985; }
+        .tag-success { background: #dcfce7; border-color: #86efac; color: #166534; }
+
+        .empty-note {
+            border: 1px dashed #cbd5e1;
+            padding: 6px 10px;
+            font-size: 8.2pt;
+            color: #475569;
+            background: #f8fafc;
+        }
+
+        .warn-line {
+            margin-top: 4px;
+            padding: 5px 8px;
+            border: 1px solid #fca5a5;
+            background: #fef2f2;
+            color: #991b1b;
+            font-size: 8pt;
+            font-weight: 700;
+            break-inside: avoid;
+        }
+
+        /* FIRMAS Y PIE */
+        .firmas-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 36px;
+            margin-top: 22px;
+            break-inside: avoid;
+        }
+
+        .firma-box {
+            text-align: center;
+            padding-top: 24px;
+        }
+
+        .firma-linea {
+            border-top: 1px solid #0f172a;
+            width: 75%;
+            margin: 0 auto 4px auto;
+        }
+
+        .doc-footer {
+            margin-top: 14px;
+            padding-top: 6px;
+            border-top: 1px solid #94a3b8;
+            display: flex;
+            justify-content: space-between;
+            font-size: 7.5pt;
+            color: #475569;
+        }
+
+        @media print {
+            html, body {
+                background: #ffffff !important;
+            }
+            .no-print-bar {
+                display: none !important;
+            }
+            .sheet-a4 {
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+                box-shadow: none !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="no-print-bar">
+        <div>
+            <div class="bar-title">Vista Previa A4 — Parte Diario Operativo ({{ fecha_ref.strftime('%d/%m/%Y') }})</div>
+            <div class="bar-sub">Impresión vertical A4 optimizada con tablas completas sin cortes ni scroll.</div>
+        </div>
+        <div>
+            <button type="button" onclick="window.print()" class="btn-toolbar btn-print">IMPRIMIR / GUARDAR PDF (A4)</button>
+            <button type="button" onclick="window.close()" class="btn-toolbar btn-close">CERRAR</button>
+        </div>
+    </div>
+
+    <div class="sheet-a4">
+        <!-- CABECERA -->
+        <header class="doc-header">
+            <div class="doc-brand">
+                <img src="{{ url_for('static', filename='img/Logo.jpg') }}" alt="Vacan" class="doc-logo" onerror="this.style.display='none'">
+                <div>
+                    <h1>VACAN RADIADORES — PARTE DIARIO OPERATIVO</h1>
+                    <p>Control de Vencimientos, Cheques, Cobranzas, Proveedores, Reposición y Ventas del Día</p>
+                </div>
+            </div>
+            <div class="doc-meta">
+                <div><strong>Fecha de Corte:</strong> {{ fecha_ref.strftime('%d/%m/%Y') }}</div>
+                <div><strong>Sucursal:</strong> {{ sucursal_nombre }}</div>
+                <div><strong>Anticipación Alertas:</strong> {{ horizonte_dias }} días</div>
+                <div><strong>Emitido:</strong> {{ ahora.strftime('%d/%m/%Y %H:%M') }} · {{ current_user.username }}</div>
+            </div>
+        </header>
+
+        <!-- KPIS RESUMEN -->
+        <section class="kpi-grid">
+            <div class="kpi-box green">
+                <div class="kpi-label">Ventas Netas del Día ({{ resumen.ventas_hoy_cant }} op.)</div>
+                <div class="kpi-val">${{ "{:,.2f}".format(resumen.ventas_hoy_neto) }}</div>
+                <div class="kpi-sub">Bruto: ${{ "{:,.2f}".format(resumen.ventas_hoy_bruto) }} | Devs: -${{ "{:,.2f}".format(resumen.devs_hoy_total) }}</div>
+            </div>
+
+            {% if current_user.rol in ['admin', 'superadmin'] %}
+            <div class="kpi-box">
+                <div class="kpi-label">Flujo Neto Caja Hoy</div>
+                <div class="kpi-val">${{ "{:,.2f}".format(resumen.balance_hoy) }}</div>
+                <div class="kpi-sub">Ing: ${{ "{:,.2f}".format(resumen.ingresos_hoy) }} | Egr: ${{ "{:,.2f}".format(resumen.egresos_hoy) }}</div>
+            </div>
+            {% endif %}
+
+            <div class="kpi-box amber">
+                <div class="kpi-label">Cheques en Cartera ({{ resumen.cheques_cant }})</div>
+                <div class="kpi-val">${{ "{:,.2f}".format(resumen.total_cheques_alerta) }}</div>
+                <div class="kpi-sub">Vencidos + Hoy: ${{ "{:,.2f}".format(resumen.total_cheques_hoy_vencidos) }}</div>
+            </div>
+
+            <div class="kpi-box red">
+                <div class="kpi-label">Clientes a Cobrar ({{ resumen.cobros_cant }} comp.)</div>
+                <div class="kpi-val">${{ "{:,.2f}".format(resumen.total_cobros_alerta) }}</div>
+                <div class="kpi-sub">Ya vencido: ${{ "{:,.2f}".format(resumen.total_cobros_vencidos) }}</div>
+            </div>
+
+            {% if current_user.rol in ['admin', 'superadmin'] %}
+            <div class="kpi-box blue">
+                <div class="kpi-label">Proveedores a Pagar ({{ resumen.prov_cant }} fact.)</div>
+                <div class="kpi-val">${{ "{:,.2f}".format(resumen.total_prov_alerta) }}</div>
+                <div class="kpi-sub">Vencidos + próx. {{ horizonte_dias }} días</div>
+            </div>
+            {% endif %}
+
+            <div class="kpi-box teal">
+                <div class="kpi-label">Reposición &amp; Presupuestos</div>
+                <div class="kpi-val">{{ resumen.stock_alertas_total }} ítems / {{ resumen.presos_cant }} presup.</div>
+                <div class="kpi-sub">Sin stock: {{ resumen.cant_sin_stock }} | Críticos: {{ resumen.cant_critico }} | Presup: ${{ "{:,.2f}".format(resumen.total_presos) }}</div>
+            </div>
+        </section>
+
+        <!-- 1. CHEQUES EN CARTERA -->
+        <section class="report-sec">
+            <div class="sec-title-bar amber">
+                <h2>1. Agenda de Cheques en Cartera (Vencidos, Hoy y Próximos {{ horizonte_dias }} días)</h2>
+                <span class="sec-total-pill">{{ cheques_alerta|length }} valores · ${{ "{:,.2f}".format(resumen.total_cheques_alerta) }}</span>
+            </div>
+            {% if cheques_alerta %}
+            <table class="print-table">
+                <thead>
+                    <tr>
+                        <th width="14%">Prioridad</th>
+                        <th width="11%">Vencimiento</th>
+                        <th width="9%">Tipo</th>
+                        <th width="25%">Banco / N° Cheque</th>
+                        <th width="27%">Cliente / Emisor</th>
+                        <th width="14%" class="text-end">Importe</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in cheques_alerta %}
+                    <tr>
+                        <td><span class="tag tag-{{ item.badge }}">{{ item.prioridad }}</span></td>
+                        <td>{{ item.cheque.fecha_vencimiento.strftime('%d/%m/%Y') }}</td>
+                        <td>{{ item.cheque.tipo or 'FISICO' }}</td>
+                        <td><strong>{{ item.cheque.banco }}</strong> · #{{ item.cheque.numero }}</td>
+                        <td>{{ item.cliente_nombre }}</td>
+                        <td class="text-end"><strong>${{ "{:,.2f}".format(item.cheque.monto or 0) }}</strong></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="5" class="text-end">TOTAL CHEQUES EN AGENDA:</td>
+                        <td class="text-end">${{ "{:,.2f}".format(resumen.total_cheques_alerta) }}</td>
+                    </tr>
+                </tfoot>
+            </table>
+            {% else %}
+            <div class="empty-note">Sin cheques en cartera vencidos ni por vencer en los próximos {{ horizonte_dias }} días.</div>
+            {% endif %}
+
+            {% if cheques_rechazados %}
+            <div class="warn-line">
+                ATENCIÓN CHEQUES RECHAZADOS: Existen {{ cheques_rechazados|length }} cheque(s) rechazado(s) registrados en cartera para seguimiento de cobro.
+            </div>
+            {% endif %}
+        </section>
+
+        <!-- 2. COBRANZAS CLIENTES -->
+        <section class="report-sec">
+            <div class="sec-title-bar red">
+                <h2>2. Cobranzas Urgentes de Clientes (Saldo Real Post-Devolución)</h2>
+                <span class="sec-total-pill">{{ cobros_alerta|length }} comprobantes · ${{ "{:,.2f}".format(resumen.total_cobros_alerta) }}</span>
+            </div>
+            {% if cobros_alerta %}
+            <table class="print-table">
+                <thead>
+                    <tr>
+                        <th width="15%">Estado</th>
+                        <th width="12%">Comprobante</th>
+                        <th width="11%">Vencimiento</th>
+                        <th width="46%">Cliente</th>
+                        <th width="16%" class="text-end">Saldo Exigible</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in cobros_alerta %}
+                    <tr>
+                        <td>
+                            {% if c.dias_para_vencer < 0 %}
+                                <span class="tag tag-danger">VENCIDO ({{ c.dias_para_vencer|abs }}d)</span>
+                            {% elif c.dias_para_vencer == 0 %}
+                                <span class="tag tag-warning">VENCE HOY</span>
+                            {% else %}
+                                <span class="tag tag-info">EN {{ c.dias_para_vencer }} DÍAS</span>
+                            {% endif %}
+                        </td>
+                        <td class="mono">{{ c.venta.tipo_comprobante or 'REM' }} #{{ c.venta.id }}</td>
+                        <td>{{ c.fecha_vto.strftime('%d/%m/%Y') }}</td>
+                        <td><strong>{{ c.nombre_cliente }}</strong></td>
+                        <td class="text-end"><strong>${{ "{:,.2f}".format(c.saldo) }}</strong></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="4" class="text-end">TOTAL EXIGIBLE EN ALERTA:</td>
+                        <td class="text-end">${{ "{:,.2f}".format(resumen.total_cobros_alerta) }}</td>
+                    </tr>
+                </tfoot>
+            </table>
+            {% else %}
+            <div class="empty-note">Sin comprobantes vencidos ni por vencer dentro de los próximos {{ horizonte_dias }} días.</div>
+            {% endif %}
+        </section>
+
+        <!-- 3. PROVEEDORES A PAGAR -->
+        {% if current_user.rol in ['admin', 'superadmin'] %}
+        <section class="report-sec">
+            <div class="sec-title-bar blue">
+                <h2>3. Pagos Pendientes a Proveedores</h2>
+                <span class="sec-total-pill">{{ prov_alerta|length }} facturas · ${{ "{:,.2f}".format(resumen.total_prov_alerta) }}</span>
+            </div>
+            {% if prov_alerta %}
+            <table class="print-table">
+                <thead>
+                    <tr>
+                        <th width="15%">Estado</th>
+                        <th width="16%">N° Factura</th>
+                        <th width="11%">Vencimiento</th>
+                        <th width="42%">Proveedor</th>
+                        <th width="16%" class="text-end">Saldo Pendiente</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in prov_alerta %}
+                    <tr>
+                        <td>
+                            {% if p.dias_diff < 0 %}
+                                <span class="tag tag-danger">VENCIDO ({{ p.dias_diff|abs }}d)</span>
+                            {% elif p.dias_diff == 0 %}
+                                <span class="tag tag-warning">VENCE HOY</span>
+                            {% else %}
+                                <span class="tag tag-info">EN {{ p.dias_diff }} DÍAS</span>
+                            {% endif %}
+                        </td>
+                        <td class="mono">#{{ p.compra.nro_factura or p.compra.id }}</td>
+                        <td>{{ p.vencimiento.strftime('%d/%m/%Y') }}</td>
+                        <td><strong>{{ p.proveedor.razon_social if p.proveedor else 'Proveedor' }}</strong></td>
+                        <td class="text-end"><strong>${{ "{:,.2f}".format(p.saldo) }}</strong></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="4" class="text-end">TOTAL PROVEEDORES EN ALERTA:</td>
+                        <td class="text-end">${{ "{:,.2f}".format(resumen.total_prov_alerta) }}</td>
+                    </tr>
+                </tfoot>
+            </table>
+            {% else %}
+            <div class="empty-note">Sin vencimientos de proveedores dentro de los próximos {{ horizonte_dias }} días.</div>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        <!-- 4. ALERTAS DE STOCK -->
+        <section class="report-sec">
+            <div class="sec-title-bar">
+                <h2>4. Alertas de Reposición de Stock (Agotados y Críticos)</h2>
+                <span class="sec-total-pill">{{ stock_alertas|length }} artículos ({{ resumen.cant_sin_stock }} sin stock · {{ resumen.cant_critico }} críticos)</span>
+            </div>
+            {% if stock_alertas %}
+            <table class="print-table">
+                <thead>
+                    <tr>
+                        <th width="11%">Estado</th>
+                        <th width="14%">SKU</th>
+                        <th width="35%">Repuesto</th>
+                        <th width="14%">Sucursal</th>
+                        <th width="14%">Proveedor</th>
+                        <th width="6%" class="text-center">Stk</th>
+                        <th width="6%" class="text-center">Mín</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for st in stock_alertas %}
+                    <tr>
+                        <td><span class="tag tag-{{ st.badge }}">{{ st.estado }}</span></td>
+                        <td class="mono">{{ st.repuesto.sku }}</td>
+                        <td><strong>{{ st.repuesto.nombre }}</strong></td>
+                        <td>{{ st.repuesto.sucursal.nombre if st.repuesto.sucursal else '-' }}</td>
+                        <td>{{ st.repuesto.proveedor.razon_social if st.repuesto.proveedor else '-' }}</td>
+                        <td class="text-center"><strong>{{ st.stock }}</strong></td>
+                        <td class="text-center">{{ st.stock_min }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <div class="empty-note">Todo el inventario se encuentra por encima del stock mínimo configurado.</div>
+            {% endif %}
+        </section>
+
+        <!-- 5. PRESUPUESTOS PENDIENTES -->
+        <section class="report-sec">
+            <div class="sec-title-bar amber">
+                <h2>5. Presupuestos Pendientes de Cierre</h2>
+                <span class="sec-total-pill">{{ presupuestos_pendientes|length }} abiertos · ${{ "{:,.2f}".format(resumen.total_presos) }}</span>
+            </div>
+            {% if presupuestos_pendientes %}
+            <table class="print-table">
+                <thead>
+                    <tr>
+                        <th width="10%">#ID</th>
+                        <th width="15%">Fecha Emisión</th>
+                        <th width="43%">Cliente</th>
+                        <th width="16%">Antigüedad</th>
+                        <th width="16%" class="text-end">Total Estimado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in presupuestos_pendientes %}
+                    <tr>
+                        <td class="mono"><strong>#{{ item.presupuesto.id }}</strong></td>
+                        <td>{{ item.presupuesto.fecha.strftime('%d/%m/%Y') if item.presupuesto.fecha else '-' }}</td>
+                        <td>{{ item.presupuesto.cliente.razon_social if item.presupuesto.cliente else 'Consumidor Final' }}</td>
+                        <td>
+                            <span class="tag {{ 'tag-danger' if item.por_vencer else '' }}">
+                                {{ item.antiguedad_dias }} días {{ '(Por vencer)' if item.por_vencer else '' }}
+                            </span>
+                        </td>
+                        <td class="text-end"><strong>${{ "{:,.2f}".format(item.presupuesto.total or 0) }}</strong></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <div class="empty-note">No hay presupuestos pendientes de seguimiento.</div>
+            {% endif %}
+        </section>
+
+        <!-- 6. VENTAS DEL DÍA + SALDOS DE CAJA -->
+        <section class="report-sec">
+            <div class="sec-title-bar green">
+                <h2>6. Operaciones Emitidas el {{ fecha_ref.strftime('%d/%m/%Y') }}</h2>
+                <span class="sec-total-pill">{{ ventas_hoy|length }} operaciones · Neto ${{ "{:,.2f}".format(resumen.ventas_hoy_neto) }}</span>
+            </div>
+            {% if ventas_hoy %}
+            <table class="print-table">
+                <thead>
+                    <tr>
+                        <th width="10%">Hora</th>
+                        <th width="18%">Comprobante</th>
+                        <th width="40%">Cliente</th>
+                        <th width="16%">Estado ARCA</th>
+                        <th width="16%" class="text-end">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for v in ventas_hoy %}
+                    <tr>
+                        <td>{{ v.fecha.strftime('%H:%M') if v.fecha else '-' }}</td>
+                        <td class="mono"><strong>{{ v.tipo_comprobante or 'REMITO' }} #{{ v.id }}</strong></td>
+                        <td>{{ v.cliente.razon_social if v.cliente else 'Consumidor Final' }}</td>
+                        <td>{{ v.estado_arca or 'PENDIENTE' }}</td>
+                        <td class="text-end"><strong>${{ "{:,.2f}".format(v.total or 0) }}</strong></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="4" class="text-end">TOTAL BRUTO / NETO DEL DÍA:</td>
+                        <td class="text-end">${{ "{:,.2f}".format(resumen.ventas_hoy_neto) }}</td>
+                    </tr>
+                </tfoot>
+            </table>
+            {% else %}
+            <div class="empty-note">Sin ventas emitidas en la fecha seleccionada.</div>
+            {% endif %}
+        </section>
+
+        {% if current_user.rol in ['admin', 'superadmin'] and cajas_resumen %}
+        <section class="report-sec">
+            <div class="sec-title-bar">
+                <h2>7. Saldos Actuales de Cajas y Cuentas</h2>
+                <span class="sec-total-pill">Físico: ${{ "{:,.2f}".format(resumen.saldo_cajas_fisicas) }} · Virtual: ${{ "{:,.2f}".format(resumen.saldo_cajas_virtuales) }}</span>
+            </div>
+            <table class="print-table">
+                <thead>
+                    <tr>
+                        <th width="50%">Caja / Cuenta</th>
+                        <th width="25%">Tipo</th>
+                        <th width="25%" class="text-end">Saldo Actual</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in cajas_resumen %}
+                    <tr>
+                        <td><strong>{{ c.nombre }}</strong></td>
+                        <td>{{ c.tipo or 'FISICA' }}</td>
+                        <td class="text-end"><strong>${{ "{:,.2f}".format(c.saldo_actual or 0) }}</strong></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+        {% endif %}
+
+        <!-- FIRMAS -->
+        <div class="firmas-grid">
+            <div class="firma-box">
+                <div class="firma-linea"></div>
+                <strong>Responsable de Sucursal / Caja</strong><br>
+                <span style="font-size: 7.5pt; color: #475569;">Control de valores, cobros y cierre diario</span>
+            </div>
+            <div class="firma-box">
+                <div class="firma-linea"></div>
+                <strong>Supervisión / Gerencia Vacan</strong><br>
+                <span style="font-size: 7.5pt; color: #475569;">Revisión operativa y autorizaciones</span>
+            </div>
+        </div>
+
+        <footer class="doc-footer">
+            <span>VACAN RADIADORES ERP — Parte Diario Operativo</span>
+            <span>Generado por {{ current_user.username }} el {{ ahora.strftime('%d/%m/%Y %H:%M') }}</span>
+        </footer>
+    </div>
+</body>
+</html>

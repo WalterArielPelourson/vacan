@@ -5762,6 +5762,7 @@ def reporte_stock_integral():
     
 @admin_bp.route('/manual-usuario')
 @login_required
+@roles_required('admin', 'superadmin', 'vendedor')
 def manual_usuario():
     hoy = get_argentina_time()
     return render_template('admin/manual_usuario.html', hoy=hoy)
@@ -5769,6 +5770,392 @@ def manual_usuario():
 
 @admin_bp.route('/manual-usuario/imprimir')
 @login_required
+@roles_required('admin', 'superadmin', 'vendedor')
 def manual_usuario_imprimir():
     hoy = get_argentina_time()
     return render_template('print/manual_usuario_print.html', hoy=hoy)
+
+
+
+
+
+def _obtener_datos_reporte_diario(fecha_str=None, horizonte_dias=7, f_sucursal=None):
+    ahora = get_argentina_time()
+    if not fecha_str:
+        fecha_str = ahora.strftime('%Y-%m-%d')
+    if horizonte_dias not in (1, 3, 7, 15, 30):
+        horizonte_dias = 7
+
+    try:
+        fecha_ref = datetime.strptime(fecha_str, '%Y-%m-%d').date()
+    except Exception:
+        fecha_ref = ahora.date()
+        fecha_str = fecha_ref.strftime('%Y-%m-%d')
+
+    if current_user.rol in ['admin', 'vendedor']:
+        f_sucursal = current_user.sucursal_id
+
+    inicio_dia = datetime.combine(fecha_ref, datetime.min.time())
+    fin_dia = datetime.combine(fecha_ref, datetime.max.time())
+    fecha_limite = fecha_ref + timedelta(days=horizonte_dias)
+
+    sucursales = Sucursal.query.filter_by(activo=True).order_by(Sucursal.nombre).all()
+    sucursal_obj = Sucursal.query.get(f_sucursal) if f_sucursal else None
+    sucursal_nombre = sucursal_obj.nombre if sucursal_obj else 'Consolidado Global (Todas las Sucursales)'
+
+    # 1. VENTAS Y DEVOLUCIONES DEL DÍA
+    q_ventas_hoy = Venta.query.options(
+        joinedload(Venta.cliente),
+        joinedload(Venta.usuario),
+        joinedload(Venta.sucursal)
+    ).filter(Venta.fecha.between(inicio_dia, fin_dia))
+    if f_sucursal:
+        q_ventas_hoy = q_ventas_hoy.filter(Venta.sucursal_id == f_sucursal)
+    ventas_hoy = q_ventas_hoy.order_by(Venta.fecha.desc()).all()
+
+    ventas_hoy_bruto = sum(float(v.total or 0.0) for v in ventas_hoy)
+
+    q_dev_caja_hoy = MovimientoFinanciero.query.filter(
+        MovimientoFinanciero.fecha.between(inicio_dia, fin_dia),
+        or_(
+            MovimientoFinanciero.metodo_detalle == 'DEVOLUCION',
+            MovimientoFinanciero.motivo.ilike('%Devolución%'),
+            MovimientoFinanciero.motivo.ilike('%Devolucion%')
+        )
+    )
+    if f_sucursal:
+        q_dev_caja_hoy = q_dev_caja_hoy.join(Caja).filter(Caja.sucursal_id == f_sucursal)
+    devs_caja_hoy = sum(float(m.monto or 0.0) for m in q_dev_caja_hoy.all())
+
+    q_dev_cta_hoy = MovimientoCtaCte.query.filter(
+        MovimientoCtaCte.fecha.between(inicio_dia, fin_dia),
+        MovimientoCtaCte.tipo == 'DEVOLUCION'
+    )
+    if f_sucursal:
+        q_dev_cta_hoy = q_dev_cta_hoy.filter(MovimientoCtaCte.sucursal_id == f_sucursal)
+    devs_cta_hoy = sum(abs(float(m.monto or 0.0)) for m in q_dev_cta_hoy.all())
+
+    devs_hoy_total = round(devs_caja_hoy + devs_cta_hoy, 2)
+    ventas_hoy_neto = round(ventas_hoy_bruto - devs_hoy_total, 2)
+
+    # 2. CAJAS Y TESORERÍA DEL DÍA
+    ingresos_hoy = 0.0
+    egresos_hoy = 0.0
+    saldo_cajas_fisicas = 0.0
+    saldo_cajas_virtuales = 0.0
+    cajas_resumen = []
+
+    if current_user.rol in ['admin', 'superadmin']:
+        q_cajas = Caja.query
+        if hasattr(Caja, 'activo'):
+            q_cajas = q_cajas.filter(or_(Caja.activo == True, Caja.activo.is_(None)))
+        if f_sucursal:
+            q_cajas = q_cajas.filter(
+                or_(Caja.sucursal_id == f_sucursal, Caja.tipo == 'VIRTUAL', Caja.sucursal_id.is_(None))
+            )
+        cajas_lista = q_cajas.order_by(Caja.tipo, Caja.nombre).all()
+        caja_ids = [c.id for c in cajas_lista]
+
+        for c in cajas_lista:
+            if (c.tipo or '').upper() == 'FISICA':
+                saldo_cajas_fisicas += float(c.saldo_actual or 0.0)
+            else:
+                saldo_cajas_virtuales += float(c.saldo_actual or 0.0)
+            cajas_resumen.append(c)
+
+        if caja_ids:
+            movs_hoy = MovimientoFinanciero.query.filter(
+                MovimientoFinanciero.caja_id.in_(caja_ids),
+                MovimientoFinanciero.fecha.between(inicio_dia, fin_dia),
+                or_(MovimientoFinanciero.es_transferencia == False, MovimientoFinanciero.es_transferencia.is_(None))
+            ).all()
+            ingresos_hoy = sum(float(m.monto or 0.0) for m in movs_hoy if m.tipo == 'INGRESO')
+            egresos_hoy = sum(float(m.monto or 0.0) for m in movs_hoy if m.tipo == 'EGRESO')
+
+    # 3. AGENDA DE CHEQUES EN CARTERA
+    q_cheques = Cheque.query.filter(
+        Cheque.estado == 'EN_CARTERA',
+        Cheque.fecha_vencimiento <= fecha_limite
+    )
+    if f_sucursal:
+        q_cheques = q_cheques.outerjoin(Venta, Cheque.venta_id == Venta.id).filter(
+            or_(Venta.sucursal_id == f_sucursal, Cheque.venta_id.is_(None))
+        )
+    cheques_alerta_raw = q_cheques.order_by(Cheque.fecha_vencimiento.asc()).all()
+
+    clientes_map = {c.id: c.razon_social for c in Cliente.query.all()}
+    cheques_alerta = []
+    total_cheques_hoy = 0.0
+    total_cheques_vencidos = 0.0
+    total_cheques_proximos = 0.0
+
+    for ch in cheques_alerta_raw:
+        if not ch.fecha_vencimiento:
+            continue
+        dias_diff = (ch.fecha_vencimiento - fecha_ref).days
+        monto_ch = float(ch.monto or 0.0)
+        if dias_diff < 0:
+            prioridad = f'VENCIDO ({abs(dias_diff)}d)'
+            badge = 'danger'
+            total_cheques_vencidos += monto_ch
+        elif dias_diff == 0:
+            prioridad = 'VENCE HOY'
+            badge = 'warning'
+            total_cheques_hoy += monto_ch
+        else:
+            prioridad = f'EN {dias_diff} DÍAS'
+            badge = 'info'
+            total_cheques_proximos += monto_ch
+
+        cheques_alerta.append({
+            'cheque': ch,
+            'cliente_nombre': clientes_map.get(ch.cliente_id, ch.emisor or 'Tercero'),
+            'dias_diff': dias_diff,
+            'prioridad': prioridad,
+            'badge': badge
+        })
+
+    cheques_rechazados = Cheque.query.filter_by(estado='RECHAZADO').order_by(Cheque.fecha_vencimiento.desc()).limit(10).all()
+
+    # 4. COBRANZAS URGENTES CLIENTES (CON DEVOLUCIONES DESCONTADAS)
+    q_v_pend = Venta.query.options(joinedload(Venta.cliente)).filter(
+        or_(Venta.esta_pagada == False, Venta.esta_pagada.is_(None))
+    )
+    if f_sucursal:
+        q_v_pend = q_v_pend.filter(Venta.sucursal_id == f_sucursal)
+
+    devs_rows = db.session.query(
+        MovimientoCtaCte.venta_id,
+        func.sum(func.abs(MovimientoCtaCte.monto))
+    ).filter(
+        MovimientoCtaCte.venta_id.isnot(None),
+        or_(
+            MovimientoCtaCte.tipo == 'DEVOLUCION',
+            MovimientoCtaCte.descripcion.ilike('%Devolución%'),
+            MovimientoCtaCte.descripcion.ilike('%Devolucion%')
+        )
+    ).group_by(MovimientoCtaCte.venta_id).all()
+    devs_por_venta = {vid: float(m or 0.0) for vid, m in devs_rows}
+
+    q_saldos_cli = db.session.query(
+        MovimientoCtaCte.cliente_id,
+        func.sum(MovimientoCtaCte.monto)
+    )
+    if f_sucursal:
+        q_saldos_cli = q_saldos_cli.filter(MovimientoCtaCte.sucursal_id == f_sucursal)
+    saldos_cli_map = {
+        cid: round(float(m or 0.0), 2)
+        for cid, m in q_saldos_cli.group_by(MovimientoCtaCte.cliente_id).all()
+    }
+
+    cobros_alerta = []
+    total_cobros_vencidos = 0.0
+    total_cobros_proximos = 0.0
+
+    for v in q_v_pend.all():
+        tot = float(v.total or 0.0)
+        pag = float(v.total_pagado or 0.0)
+        dev = float(devs_por_venta.get(v.id, 0.0) or 0.0)
+        saldo = round(tot - pag - dev, 2)
+        if saldo <= 0.01:
+            continue
+        if v.cliente_id and saldos_cli_map.get(v.cliente_id, 0.0) <= 0.01:
+            continue
+        if not v.fecha:
+            continue
+
+        fecha_v = v.fecha.date() if hasattr(v.fecha, 'date') else v.fecha
+        plazo_dias = int(getattr(v, 'plazo_pago', 0) or 30)
+        if plazo_dias <= 0:
+            plazo_dias = 30
+        fecha_vto = fecha_v + timedelta(days=plazo_dias)
+        dias_para_vencer = (fecha_vto - fecha_ref).days
+
+        if dias_para_vencer <= horizonte_dias:
+            if dias_para_vencer < 0:
+                total_cobros_vencidos += saldo
+            else:
+                total_cobros_proximos += saldo
+
+            cobros_alerta.append({
+                'venta': v,
+                'cliente': v.cliente,
+                'nombre_cliente': v.cliente.razon_social if v.cliente else 'Consumidor Final',
+                'fecha_vto': fecha_vto,
+                'dias_para_vencer': dias_para_vencer,
+                'saldo': saldo
+            })
+
+    cobros_alerta.sort(key=lambda x: (x['dias_para_vencer'], -x['saldo']))
+
+    # 5. VENCIMIENTOS CON PROVEEDORES
+    prov_alerta = []
+    total_prov_vencido = 0.0
+    total_prov_proximo = 0.0
+
+    if current_user.rol in ['admin', 'superadmin']:
+        q_compras = Compra.query.options(joinedload(Compra.proveedor)).filter(
+            Compra.total > Compra.total_pagado
+        )
+        if f_sucursal:
+            q_compras = q_compras.join(
+                MovimientoCtaCteProveedor,
+                Compra.id == MovimientoCtaCteProveedor.compra_id
+            ).filter(MovimientoCtaCteProveedor.sucursal_id == f_sucursal)
+
+        for c in q_compras.all():
+            saldo_c = round(float(getattr(c, 'saldo_pendiente', (c.total or 0) - (c.total_pagado or 0)) or 0.0), 2)
+            if saldo_c <= 0.01:
+                continue
+            vto_c = c.fecha_vencimiento
+            if not vto_c:
+                continue
+            dias_diff_c = (vto_c - fecha_ref).days
+            if dias_diff_c <= horizonte_dias:
+                if dias_diff_c < 0:
+                    total_prov_vencido += saldo_c
+                else:
+                    total_prov_proximo += saldo_c
+                prov_alerta.append({
+                    'compra': c,
+                    'proveedor': c.proveedor,
+                    'vencimiento': vto_c,
+                    'dias_diff': dias_diff_c,
+                    'saldo': saldo_c
+                })
+        prov_alerta.sort(key=lambda x: (x['dias_diff'], -x['saldo']))
+
+    # 6. ALERTAS DE STOCK
+    q_reps = Repuesto.query.options(
+        joinedload(Repuesto.sucursal),
+        joinedload(Repuesto.proveedor)
+    )
+    if f_sucursal:
+        q_reps = q_reps.filter(Repuesto.sucursal_id == f_sucursal)
+
+    stock_alertas = []
+    cant_sin_stock = 0
+    cant_critico = 0
+
+    for r in q_reps.all():
+        stk = int(r.stock or 0)
+        stk_min = int(getattr(r, 'stock_minimo', None) or getattr(r, 'minimo', None) or 0)
+        if stk <= 0:
+            cant_sin_stock += 1
+            stock_alertas.append({
+                'repuesto': r,
+                'stock': stk,
+                'stock_min': stk_min,
+                'estado': 'SIN STOCK',
+                'badge': 'danger'
+            })
+        elif stk_min > 0 and stk <= stk_min:
+            cant_critico += 1
+            stock_alertas.append({
+                'repuesto': r,
+                'stock': stk,
+                'stock_min': stk_min,
+                'estado': 'CRÍTICO',
+                'badge': 'warning'
+            })
+
+    stock_alertas.sort(key=lambda x: (0 if x['stock'] <= 0 else 1, x['stock'], x['repuesto'].nombre or ''))
+
+    # 7. PRESUPUESTOS PENDIENTES
+    q_presos = Presupuesto.query.options(
+        joinedload(Presupuesto.cliente),
+        joinedload(Presupuesto.usuario)
+    ).filter(Presupuesto.estado == 'PENDIENTE')
+    if f_sucursal:
+        q_presos = q_presos.filter(Presupuesto.sucursal_id == f_sucursal)
+
+    presupuestos_pendientes = []
+    for p in q_presos.order_by(Presupuesto.fecha.asc()).all():
+        fecha_p = p.fecha.date() if (p.fecha and hasattr(p.fecha, 'date')) else fecha_ref
+        antiguedad = (fecha_ref - fecha_p).days
+        presupuestos_pendientes.append({
+            'presupuesto': p,
+            'antiguedad_dias': antiguedad,
+            'por_vencer': antiguedad >= 5
+        })
+
+    resumen = {
+        'ventas_hoy_cant': len(ventas_hoy),
+        'ventas_hoy_bruto': round(ventas_hoy_bruto, 2),
+        'devs_hoy_total': devs_hoy_total,
+        'ventas_hoy_neto': ventas_hoy_neto,
+        'ingresos_hoy': round(ingresos_hoy, 2),
+        'egresos_hoy': round(egresos_hoy, 2),
+        'balance_hoy': round(ingresos_hoy - egresos_hoy, 2),
+        'saldo_cajas_fisicas': round(saldo_cajas_fisicas, 2),
+        'saldo_cajas_virtuales': round(saldo_cajas_virtuales, 2),
+        'cheques_cant': len(cheques_alerta),
+        'total_cheques_alerta': round(total_cheques_vencidos + total_cheques_hoy + total_cheques_proximos, 2),
+        'total_cheques_hoy_vencidos': round(total_cheques_vencidos + total_cheques_hoy, 2),
+        'cobros_cant': len(cobros_alerta),
+        'total_cobros_alerta': round(total_cobros_vencidos + total_cobros_proximos, 2),
+        'total_cobros_vencidos': round(total_cobros_vencidos, 2),
+        'prov_cant': len(prov_alerta),
+        'total_prov_alerta': round(total_prov_vencido + total_prov_proximo, 2),
+        'cant_sin_stock': cant_sin_stock,
+        'cant_critico': cant_critico,
+        'stock_alertas_total': len(stock_alertas),
+        'presos_cant': len(presupuestos_pendientes),
+        'total_presos': round(sum(float(x['presupuesto'].total or 0.0) for x in presupuestos_pendientes), 2)
+    }
+
+    return {
+        'ahora': ahora,
+        'fecha_str': fecha_str,
+        'fecha_ref': fecha_ref,
+        'horizonte_dias': horizonte_dias,
+        'f_sucursal': f_sucursal,
+        'sucursal_nombre': sucursal_nombre,
+        'sucursales': sucursales,
+        'resumen': resumen,
+        'ventas_hoy': ventas_hoy,
+        'cajas_resumen': cajas_resumen,
+        'cheques_alerta': cheques_alerta,
+        'cheques_rechazados': cheques_rechazados,
+        'cobros_alerta': cobros_alerta,
+        'prov_alerta': prov_alerta,
+        'stock_alertas': stock_alertas,
+        'presupuestos_pendientes': presupuestos_pendientes
+    }
+
+
+@admin_bp.route('/reportes/diario')
+@login_required
+@roles_required('admin', 'superadmin', 'vendedor')
+def reporte_diario():
+    try:
+        datos = _obtener_datos_reporte_diario(
+            fecha_str=request.args.get('fecha'),
+            horizonte_dias=request.args.get('dias', 7, type=int),
+            f_sucursal=request.args.get('sucursal_id', type=int)
+        )
+        datos['stock_alertas'] = datos['stock_alertas'][:150]
+        return render_template('admin/reporte_diario.html', **datos)
+    except Exception as e:
+        import traceback
+        print("ERROR EN REPORTE DIARIO:", traceback.format_exc())
+        flash(f"Error al generar el reporte diario: {str(e)}", "danger")
+        return redirect(url_for('inventory.index'))
+
+
+@admin_bp.route('/reportes/diario/imprimir')
+@login_required
+@roles_required('admin', 'superadmin', 'vendedor')
+def reporte_diario_imprimir():
+    try:
+        datos = _obtener_datos_reporte_diario(
+            fecha_str=request.args.get('fecha'),
+            horizonte_dias=request.args.get('dias', 7, type=int),
+            f_sucursal=request.args.get('sucursal_id', type=int)
+        )
+        return render_template('print/reporte_diario_print.html', **datos)
+    except Exception as e:
+        import traceback
+        print("ERROR AL IMPRIMIR REPORTE DIARIO:", traceback.format_exc())
+        flash(f"Error al preparar la impresión del parte diario: {str(e)}", "danger")
+        return redirect(url_for('admin.reporte_diario'))
