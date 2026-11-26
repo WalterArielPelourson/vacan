@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manual Operativo y Fórmulas de Reportes - Vacan Radiadores</title>
+    <style>
+        /* CONFIGURACIÓN ESTRICTA DE PÁGINA A4 */
+        @page {
+            size: A4 portrait;
+            margin: 14mm 13mm 15mm 13mm;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: #eef1f5;
+            color: #1f2937;
+            font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+            font-size: 9.6pt;
+            line-height: 1.45;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        /* BARRA SUPERIOR SOLO EN PANTALLA */
+        .no-print-bar {
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            background: #111827;
+            color: #ffffff;
+            padding: 12px 20px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+        }
+
+        .no-print-bar .bar-title {
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .no-print-bar .bar-sub {
+            font-size: 11px;
+            color: #cbd5e1;
+            margin-top: 2px;
+        }
+
+        .no-print-actions {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .btn-toolbar {
+            display: inline-block;
+            padding: 8px 16px;
+            border-radius: 5px;
+            font-size: 12px;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+            border: 1px solid transparent;
+        }
+
+        .btn-primary-print {
+            background: #2563eb;
+            color: #ffffff;
+        }
+
+        .btn-outline-print {
+            background: transparent;
+            color: #ffffff;
+            border-color: #64748b;
+        }
+
+        /* HOJA A4 EN PANTALLA */
+        .sheet-a4 {
+            width: 210mm;
+            margin: 18px auto 30px auto;
+            padding: 14mm 14mm 16mm 14mm;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            box-shadow: 0 6px 24px rgba(15, 23, 42, 0.10);
+        }
+
+        /* PORTADA / CABECERA EDITORIAL */
+        .doc-header {
+            border-bottom: 2.5px solid #0f172a;
+            padding-bottom: 12px;
+            margin-bottom: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 16px;
+        }
+
+        .doc-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .doc-logo {
+            height: 54px;
+            width: auto;
+            object-fit: contain;
+        }
+
+        .doc-brand h1 {
+            margin: 0;
+            font-size: 18pt;
+            font-weight: 800;
+            color: #0f172a;
+            letter-spacing: -0.3px;
+        }
+
+        .doc-brand p {
+            margin: 2px 0 0 0;
+            font-size: 9.5pt;
+            color: #475569;
+            font-weight: 600;
+        }
+
+        .doc-meta {
+            text-align: right;
+            font-size: 8.5pt;
+            color: #334155;
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            padding: 6px 10px;
+            border-radius: 4px;
+            min-width: 185px;
+        }
+
+        .doc-meta div {
+            margin-bottom: 2px;
+        }
+
+        .doc-meta strong {
+            color: #0f172a;
+        }
+
+        /* ÍNDICE */
+        .toc-box {
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            border-radius: 6px;
+            padding: 10px 14px;
+            margin-bottom: 16px;
+            break-inside: avoid;
+        }
+
+        .toc-title {
+            font-size: 10pt;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: #0f172a;
+            margin: 0 0 8px 0;
+            border-bottom: 1px solid #cbd5e1;
+            padding-bottom: 4px;
+        }
+
+        .toc-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4px 18px;
+            font-size: 8.8pt;
+        }
+
+        .toc-item {
+            color: #1e293b;
+        }
+
+        .toc-item strong {
+            color: #1d4ed8;
+        }
+
+        /* SECCIONES */
+        .section-block {
+            margin-bottom: 16px;
+        }
+
+        .section-header {
+            background: #f1f5f9;
+            border-left: 4px solid #1d4ed8;
+            border-top: 1px solid #cbd5e1;
+            border-right: 1px solid #cbd5e1;
+            border-bottom: 1px solid #cbd5e1;
+            padding: 7px 11px;
+            margin: 14px 0 9px 0;
+            break-after: avoid;
+            page-break-after: avoid;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .section-header h2 {
+            margin: 0;
+            font-size: 11.5pt;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .section-tag {
+            font-size: 7.5pt;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: #1e3a8a;
+            background: #dbeafe;
+            border: 1px solid #93c5fd;
+            padding: 2px 7px;
+            border-radius: 3px;
+        }
+
+        h3.sub-title {
+            font-size: 10pt;
+            font-weight: 700;
+            color: #0f172a;
+            margin: 10px 0 5px 0;
+            border-bottom: 1px dashed #cbd5e1;
+            padding-bottom: 2px;
+            break-after: avoid;
+            page-break-after: avoid;
+        }
+
+        p {
+            margin: 0 0 6px 0;
+        }
+
+        ul, ol {
+            margin: 0 0 8px 0;
+            padding-left: 18px;
+        }
+
+        li {
+            margin-bottom: 3px;
+        }
+
+        /* TARJETAS CORTAS PROTEGIDAS CONTRA CORTE */
+        .paso-box {
+            border: 1px solid #d1d5db;
+            border-radius: 5px;
+            padding: 8px 11px;
+            margin-bottom: 8px;
+            background: #ffffff;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        .paso-titulo {
+            font-weight: 800;
+            color: #0f172a;
+            font-size: 9.5pt;
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .num-badge {
+            display: inline-block;
+            background: #0f172a;
+            color: #ffffff;
+            font-size: 8pt;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 3px;
+        }
+
+        .alert-note {
+            border: 1px solid #f59e0b;
+            border-left: 4px solid #d97706;
+            background: #fffbeb;
+            color: #78350f;
+            padding: 7px 10px;
+            border-radius: 4px;
+            margin: 6px 0 9px 0;
+            font-size: 9pt;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        .alert-info {
+            border: 1px solid #38bdf8;
+            border-left: 4px solid #0284c7;
+            background: #f0f9ff;
+            color: #0c4a6e;
+            padding: 7px 10px;
+            border-radius: 4px;
+            margin: 6px 0 9px 0;
+            font-size: 9pt;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        /* TABLAS */
+        table.manual-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 6px 0 10px 0;
+            font-size: 8.6pt;
+        }
+
+        table.manual-table th,
+        table.manual-table td {
+            border: 1px solid #cbd5e1;
+            padding: 5px 7px;
+            vertical-align: top;
+            text-align: left;
+        }
+
+        table.manual-table thead th {
+            background: #e2e8f0;
+            color: #0f172a;
+            font-weight: 800;
+            text-transform: uppercase;
+            font-size: 8pt;
+        }
+
+        table.manual-table tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        /* BLOQUES DE FÓRMULAS MATEMÁTICAS */
+        .formula-card {
+            border: 1px solid #94a3b8;
+            border-left: 4px solid #0f766e;
+            border-radius: 5px;
+            padding: 8px 11px;
+            margin-bottom: 9px;
+            background: #ffffff;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        .formula-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 5px;
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 3px;
+        }
+
+        .formula-title {
+            font-weight: 800;
+            font-size: 9.6pt;
+            color: #0f172a;
+        }
+
+        .formula-route {
+            font-family: Consolas, "Courier New", monospace;
+            font-size: 7.8pt;
+            background: #f1f5f9;
+            color: #334155;
+            border: 1px solid #cbd5e1;
+            padding: 1px 6px;
+            border-radius: 3px;
+        }
+
+        .math-expr {
+            font-family: Consolas, "Courier New", monospace;
+            font-size: 8.6pt;
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 6px 9px;
+            margin: 4px 0 6px 0;
+            color: #0f172a;
+            white-space: pre-wrap;
+        }
+
+        .var-list {
+            font-size: 8.5pt;
+            color: #334155;
+            margin: 0;
+            padding-left: 16px;
+        }
+
+        .two-cols {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .page-break-before {
+            break-before: page;
+            page-break-before: always;
+        }
+
+        .doc-footer {
+            margin-top: 18px;
+            padding-top: 8px;
+            border-top: 1.5px solid #0f172a;
+            display: flex;
+            justify-content: space-between;
+            font-size: 8pt;
+            color: #475569;
+        }
+
+        @media print {
+            html, body {
+                background: #ffffff !important;
+            }
+            .no-print-bar {
+                display: none !important;
+            }
+            .sheet-a4 {
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+                box-shadow: none !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- BARRA DE CONTROL SOLO EN PANTALLA -->
+    <div class="no-print-bar">
+        <div>
+            <div class="bar-title">Vista Previa A4 — Manual Operativo y Fórmulas de Reportes (Vacan Radiadores)</div>
+            <div class="bar-sub">Sugerencia en el cuadro de impresión: Destino "Guardar como PDF", Papel "A4", Márgenes "Predeterminados" y Escala "100%".</div>
+        </div>
+        <div class="no-print-actions">
+            <button type="button" onclick="window.print()" class="btn-toolbar btn-primary-print">
+                IMPRIMIR / GUARDAR PDF (A4)
+            </button>
+            <button type="button" onclick="window.close()" class="btn-toolbar btn-outline-print">
+                CERRAR PESTAÑA
+            </button>
+        </div>
+    </div>
+
+    <div class="sheet-a4">
+        <!-- CABECERA EDITORIAL -->
+        <header class="doc-header">
+            <div class="doc-brand">
+                <img src="{{ url_for('static', filename='img/Logo.jpg') }}" alt="Vacan" class="doc-logo" onerror="this.style.display='none'">
+                <div>
+                    <h1>VACAN RADIADORES ERP</h1>
+                    <p>Manual Operativo Integral de Usuario y Especificación Matemática de Reportes</p>
+                </div>
+            </div>
+            <div class="doc-meta">
+                <div><strong>Documento:</strong> DOC-SOP-VACAN-v3.5</div>
+                <div><strong>Fecha de emisión:</strong> {{ hoy.strftime('%d/%m/%Y %H:%M') if hoy else '' }}</div>
+                <div><strong>Usuario:</strong> {{ current_user.username if current_user.is_authenticated else 'Sistema' }}</div>
+                <div><strong>Formato:</strong> Hoja A4 Vertical</div>
+            </div>
+        </header>
+
+        <!-- ÍNDICE GENERAL -->
+        <section class="toc-box">
+            <div class="toc-title">Índice General del Manual</div>
+            <div class="toc-grid">
+                <div class="toc-item"><strong>1.</strong> Roles, Permisos y Sucursales</div>
+                <div class="toc-item"><strong>7.</strong> Tesorería, Cajas, Transferencias y Arqueo</div>
+                <div class="toc-item"><strong>2.</strong> Inventario, Catálogo, Carga Masiva y Traspasos</div>
+                <div class="toc-item"><strong>8.</strong> Cartera de Cheques (Físicos, E-Cheqs y Rechazos)</div>
+                <div class="toc-item"><strong>3.</strong> Punto de Venta (POS), Tarjeta Cuotas y Gestión</div>
+                <div class="toc-item"><strong>9.</strong> Compras, Proveedores, Endosos y Órdenes de Pago</div>
+                <div class="toc-item"><strong>4.</strong> Presupuestos: Emisión, Edición y Facturación</div>
+                <div class="toc-item"><strong>10.</strong> Administración, Auditoría, Backup y Reglas de Oro</div>
+                <div class="toc-item"><strong>5.</strong> Devoluciones de Mercadería y Reintegros</div>
+                <div class="toc-item"><strong>11.</strong> Fórmulas Exactas de Todos los Reportes</div>
+                <div class="toc-item"><strong>6.</strong> Clientes, Cuentas Corrientes y Cobranza Compuesta</div>
+                <div class="toc-item"><strong>—</strong> Glosario rápido de estados y comprobantes</div>
+            </div>
+        </section>
+
+        <!-- SECCIÓN 1 -->
+        <section class="section-block">
+            <div class="section-header">
+                <h2>1. Roles de Usuario, Permisos y Aislamiento por Sucursal</h2>
+                <span class="section-tag">Seguridad y Estructura</span>
+            </div>
+            <p>El sistema opera bajo un esquema multi-sucursal. Cada venta, stock y movimiento de caja física pertenece estrictamente a una sucursal, evitando cruces accidentales de mercadería o dinero entre locales.</p>
+            <table class="manual-table">
+                <thead>
+                    <tr>
+                        <th width="16%">Rol</th>
+                        <th width="42%">Alcance de Visualización</th>
+                        <th width="42%">Operaciones Habilitadas</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Superadmin</strong></td>
+                        <td>Global (todas las sucursales, cajas físicas y cuentas virtuales).</td>
+                        <td>Todo el sistema, alta/edición de sucursales y usuarios, traspasos, reportes consolidados, auditoría y descarga de Backup SQLite.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Admin</strong></td>
+                        <td>Limitado a su sucursal asignada + cuentas virtuales globales.</td>
+                        <td>POS, Presupuestos, Inventario local, Compras, Tesorería, Cierres de Caja, Cheques, Proveedores, Clientes, Devoluciones y Reportes locales.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Vendedor</strong></td>
+                        <td>Mostrador y operaciones de su sucursal asignada.</td>
+                        <td>Buscador de repuestos, POS, Presupuestos (crear/editar/cobrar), Clientes, Cobranzas, Devoluciones, Traspasos y Reporte básico de ventas/morosidad.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- SECCIÓN 2 -->
+        <section class="section-block">
+            <div class="section-header">
+                <h2>2. Inventario, Catálogo, Carga Masiva y Traspasos</h2>
+                <span class="section-tag">Stock y Logística</span>
+            </div>
+
+            <div class="paso-box">
+                <div class="paso-titulo"><span class="num-badge">2.1</span> Buscador Inteligente Multicriterio</div>
+                <p>En la pantalla principal de inventario podés escribir varias palabras separadas por espacio (ej: <code>radiador gol 1.6</code>). El sistema cruza simultáneamente Nombre, SKU Proveedor, SKU Vacan (<code>VAC-XXXXXX</code>), Código OEM, Rubro, Subrubro, Ubicación en estantería, códigos de proveedores alternativos (Denso, Cromosol, Expoyer, Repuestos JL, Facor, Altri, Rosparts, Otros), Marca/Modelo de vehículo compatible y Sucursal. Podés combinarlo con filtros de Rubro, Subrubro, Sucursal, Estado de Stock (Disponible/Agotado) y Vehículo.</p>
+            </div>
+
+            <div class="two-cols">
+                <div class="paso-box">
+                    <div class="paso-titulo"><span class="num-badge">2.2</span> Alta, Edición, Fusión e Historial</div>
+                    <ol>
+                        <li><strong>Alta manual:</strong> completá SKU, SKU Maestro sugerido (<code>VAC-XXXXXX</code>), OEM, ubicación, proveedor, sucursal, costo, precio y modelos compatibles.</li>
+                        <li><strong>Historial de Precios:</strong> cada variación de costo o precio en alta, edición o carga masiva guarda registro con usuario y fecha.</li>
+                        <li><strong>Catálogos de Proveedores:</strong> acceso directo desde la ficha del repuesto para consultar equivalencias.</li>
+                    </ol>
+                </div>
+                <div class="paso-box">
+                    <div class="paso-titulo"><span class="num-badge">2.3</span> Traspasos entre Sucursales</div>
+                    <ol>
+                        <li>Ingresá a <strong>Traspasos</strong> y elegí <strong>Sucursal Origen</strong> y <strong>Sucursal Destino</strong> (deben ser distintas).</li>
+                        <li>Buscá el repuesto en origen (solo muestra stock &gt; 0) e indicá la cantidad a enviar.</li>
+                        <li>Al confirmar, se descuenta en origen y se busca el mismo SKU en destino: si existe suma stock; si no existe, <strong>clona automáticamente el artículo</strong> en la sucursal destino.</li>
+                    </ol>
+                </div>
+            </div>
+
+            <div class="paso-box">
+                <div class="paso-titulo"><span class="num-badge">2.4</span> Carga Masiva desde Excel</div>
+                <p>En <strong>Inventario &rarr; Carga Masiva</strong> subí una planilla <code>.xlsx</code> con columnas: <code>codigo</code>, <code>nombre</code>, <code>oem</code>, <code>ubicación almacen</code>, <code>sku_vacan</code>, <code>rubro</code>, <code>subrubro</code>, <code>sucursal_id</code>, <code>proveedor_id</code>, <code>stock</code>, <code>costo</code>, <code>precio</code>.</p>
+                <ul>
+                    <li>Si <code>codigo</code> está vacío se genera un <code>VAC-XXXXXX</code> automático; si termina en <code>.0</code> por formato numérico de Excel se limpia automáticamente.</li>
+                    <li><strong>Coincidencia Triple (SKU + Sucursal + Proveedor):</strong> si existe la combinación exacta, <strong>suma</strong> el stock nuevo al existente, actualiza costo/precio y guarda en <code>HistorialPrecio</code>. Si no existe, da de alta el artículo (si <code>precio = 0</code>, sugiere <code>costo &times; 1.35</code>).</li>
+                </ul>
+            </div>
+        </section>
+
+        <!-- SECCIÓN 3 -->
+        <section class="section-block">
+            <div class="section-header">
+                <h2>3. Punto de Venta (POS), Tarjeta de Crédito y Gestión de Ventas</h2>
+                <span class="section-tag">Facturación y Mostrador</span>
+            </div>
+
+            <div class="paso-box">
+                <div class="paso-titulo"><span class="num-badge">3.1</span> Paso a Paso para Registrar una Venta en POS</div>
+                <ol>
+                    <li><strong>Cliente:</strong> buscá por Razón Social o CUIT, o usá <strong>Cliente Rápido</strong> para darlo de alta sin salir del POS. Para Cuenta Corriente es obligatorio seleccionar un cliente válido.</li>
+                    <li><strong>Carrito:</strong> agregá repuestos con stock local o usá <strong>Ítem Manual / Servicio de Taller</strong> (se identifica como <code>MAN_...</code> y no descuenta stock).</li>
+                    <li><strong>Ajustes y Comprobante:</strong> elegí <code>REMITO</code> o <code>FACTURA</code>, configurá <strong>IVA %</strong> (21%, 10.5% o 0%), <strong>Descuento Global %</strong> y <strong>Recargo Global %</strong>.</li>
+                    <li><strong>Bolsa de Pagos Combinados:</strong> podés dividir el total en múltiples medios (Efectivo, Transferencia, Débito, Tarjeta de Crédito, Cheque o Cuenta Corriente con plazo en días). Cada medio de ingreso inmediato exige seleccionar su <strong>Caja o Cuenta Virtual de destino</strong> (filtrada por sucursal + cuentas globales).</li>
+                    <li><strong>Confirmar:</strong> el sistema descuenta stock en el registro local de la sucursal del vendedor, registra los ingresos en caja, los cheques en cartera y la deuda en cuenta corriente si corresponde.</li>
+                </ol>
+            </div>
+
+            <div class="alert-note">
+                <strong>Regla Crítica — Tarjeta de Crédito (Cuotas y Recargo %):</strong> Cuando el cliente abona con Tarjeta de Crédito, se ingresan las <strong>Cuotas</strong> y el <strong>% de Recargo Financiero</strong>. Ese recargo se guarda exclusivamente en el registro de pago (<code>PagoVenta.interes</code> y <code>PagoVenta.cuotas</code>) para calcular en Posnet el monto real que paga el cliente y mostrarlo en el bloque <em>"Forma de Pago y Detalle"</em> del Remito A4. <strong>El Total Final del Remito, la Caja/Cuenta destino y la Cuenta Corriente NO se inflan con el recargo financiero de tarjeta.</strong>
+            </div>
+
+            <div class="paso-box">
+                <div class="paso-titulo"><span class="num-badge">3.2</span> Gestión de Ventas Emitidas e Impresión</div>
+                <ul>
+                    <li><strong>Imprimir Remito A4:</strong> genera el comprobante letra <strong>"R"</strong> con detalle de ítems, descuentos/recargos/IVA, medios de pago (cuotas, % recargo y valor abonado en tarjeta), cheques asociados y firmas.</li>
+                    <li><strong>Gestión de Ventas:</strong> permite consultar el historial, corregir la <strong>fecha y hora</strong> de una operación y marcar un remito como <strong>FACTURADO</strong> (<code>estado_arca = 'FACTURADO'</code>).</li>
+                </ul>
+            </div>
+        </section>
+
+        <!-- SECCIÓN 4 -->
+        <section class="section-block">
+            <div class="section-header">
+                <h2>4. Presupuestos: Emisión, Edición y Conversión a Venta</h2>
+                <span class="section-tag">Cotizaciones</span>
+            </div>
+
+            <div class="two-cols">
+                <div class="paso-box">
+                    <div class="paso-titulo"><span class="num-badge">4.1</span> Crear o Imprimir Presupuesto</div>
+                    <ol>
+                        <li>Cargá cliente, repuestos o ítems manuales y porcentajes en el POS.</li>
+                        <li>Pulsá <strong>Guardar Presupuesto</strong>. Queda en estado <code>PENDIENTE</code> sin descontar stock ni mover dinero en caja.</li>
+                        <li>Se imprime en formato A4 letra <strong>"X"</strong> con validez orientativa de 7 días.</li>
+                    </ol>
+                </div>
+                <div class="paso-box">
+                    <div class="paso-titulo"><span class="num-badge">4.2</span> Editar antes de Facturar</div>
+                    <ol>
+                        <li>En <strong>Presupuestos Pendientes</strong> o en la vista detalle, pulsá <strong>Editar / Modificar</strong>.</li>
+                        <li>El POS se abre en <em>Modo Edición</em> con un banner naranja indicando el <code>#ID</code>.</li>
+                        <li>Podés sumar/quitar repuestos, cambiar cantidades, precios o cliente y pulsar <strong>Guardar Cambios en Presupuesto</strong> (actualiza el mismo registro sin duplicarlo).</li>
+                    </ol>
+                </div>
+            </div>
+
+            <div class="paso-box">
+                <div class="paso-titulo"><span class="num-badge">4.3</span> Cobrar / Convertir a Venta Real</div>
+                <p>Pulsá <strong>Cobrar / Facturar</strong> desde la lista de presupuestos. El POS carga todos los ítems y cliente para que definas o modifiques la <strong>forma de pago definitiva</strong> (efectivo, cuotas con tarjeta, cuenta corriente, cheques, etc.). Al confirmar la venta, el sistema descuenta el stock real, impacta tesorería/cta. cte. y marca el presupuesto original como <code>CONVERTIDO</code> (ya no aparece como editable ni pendiente).</p>
+            </div>
+        </section>
+
+        <!-- SECCIÓN 5 -->
+        <section class="section-block">
+            <div class="section-header">
+                <h2>5. Devoluciones de Mercadería y Reintegros</h2>
+                <span class="section-tag">Post-Venta</span>
+            </div>
+            <div class="paso-box">
+                <div class="paso-titulo"><span class="num-badge">5.1</span> Flujo Completo de Devolución</div>
+                <ol>
+                    <li>Ingresá a <strong>Devoluciones</strong> y buscá por número de Remito/Venta o nombre de Cliente.</li>
+                    <li>Seleccioná el comprobante, indicá la <strong>cantidad devuelta</strong> por renglón y, si corresponde, un <strong>% de descuento por devolución/estado</strong>.</li>
+                    <li>El sistema re-ingresa automáticamente las unidades devueltas al stock del repuesto.</li>
+                    <li>Elegí el medio de reintegro:
+                        <ul>
+                            <li><strong>Caja Física / Cuenta Virtual:</strong> descuenta dinero real de la caja elegida y crea un egreso marcado con <code>metodo_detalle = 'DEVOLUCION'</code>.</li>
+                            <li><strong>Cuenta Corriente (<code>CTA_CTE</code>):</strong> genera un crédito <code>MovimientoCtaCte</code> tipo <code>DEVOLUCION</code> vinculado a la venta (<code>venta_id</code>) por el monto negativo reintegrado.</li>
+                        </ul>
+                    </li>
+                </ol>
+            </div>
+            <div class="alert-info">
+                <strong>Impacto Contable Automático:</strong> Las devoluciones en Cuenta Corriente no alteran el campo histórico cobrado (<code>total_pagado</code>), sino que se descuentan automáticamente del saldo exigible de ese Remito/Factura en la <strong>Ficha de Cuenta Corriente</strong>, en el <strong>Modal de Conciliación de Cobros</strong> y en el <strong>Reporte de Morosidad</strong>. Si entre pagos y devoluciones el saldo llega a <code>&le; $0.01</code>, la venta se marca como saldada.
+            </div>
+        </section>
+
+        <!-- SECCIÓN 6 -->
+        <section class="section-block">
+            <div class="section-header">
+                <h2>6. Clientes, Cuentas Corrientes y Cobranzas Compuestas</h2>
+                <span class="section-tag">Créditos y Cobros</span>
+            </div>
+
+            <div class="paso-box">
+                <div class="paso-titulo"><span class="num-badge">6.1</span> Padrón de Contactos y Tablero de Saldos</div>
+                <ul>
+                    <li><strong>Contactos:</strong> alta, edición y activación/inactivación de Clientes y Proveedores validando CUIT único.</li>
+                    <li><strong>Lista de Cuenta Corriente Clientes:</strong> permite filtrar por <em>Todos</em>, <em>Con Saldo</em>, <em>Deudores (&gt; $0)</em>, <em>Al Día ($0)</em> y <em>A Favor (&lt; $0)</em>, buscar por Razón Social o CUIT y ordenar por importe o nombre.</li>
+                </ul>
+            </div>
+
+            <div class="paso-box">
+                <div class="paso-titulo"><span class="num-badge">6.2</span> Cobranza Compuesta, Retenciones e Imputación a Comprobantes</div>
+                <ol>
+                    <li>Abrí la ficha del cliente (<strong>Detalle Cta. Cte.</strong>) y pulsá <strong>Registrar Cobranza</strong>.</li>
+                    <li>Agregá uno o más medios en la bolsa de cobro: Efectivo, Transferencia, Tarjeta de Débito, Cheque de Terceros (ingresa automático a la Cartera de Cheques) o <strong>Retenciones Sufridas</strong> (IIBB, Ganancias, IVA, SUSS ingresando N° de certificado: bajan la deuda del cliente sin sumar efectivo a Caja).</li>
+                    <li>En la grilla de <strong>Comprobantes Pendientes</strong> (deduplicados por venta y ya neteados de pagos previos y devoluciones), tildá las facturas/remitos a cancelar o ingresá imputaciones parciales.</li>
+                    <li>Al confirmar, se acredita el dinero en las cajas seleccionadas, se genera el movimiento de pago negativo en Cta. Cte. (permite imprimir <strong>Recibo PDF</strong>) y se actualiza cada venta a <code>PARCIAL</code> o <code>PAGADA</code>.</li>
+                </ol>
+            </div>
+
+            <div class="paso-box">
+                <div class="paso-titulo"><span class="num-badge">6.3</span> Carga Manual de Saldos Iniciales / Ajustes</div>
+                <p>Desde <strong>Gestión de Saldos Manual</strong> (Admin/Superadmin) se pueden registrar saldos históricos de arranque o trabajos manuales tanto en Clientes (<code>+</code> deuda / <code>-</code> crédito a favor) como en Proveedores (<code>+</code> deuda nuestra / <code>-</code> saldo a favor).</p>
+            </div>
+        </section>
+
+        <!-- SECCIÓN 7 -->
+        <section class="section-block">
+            <div class="section-header">
+                <h2>7. Tesorería, Cajas Físicas/Virtuales, Transferencias y Arqueo</h2>
+                <span class="section-tag">Finanzas</span>
+            </div>
+
+            <div class="two-cols">
+                <div class="paso-box">
+                    <div class="paso-titulo"><span class="num-badge">7.1</span> Cajas, Movimientos y Transferencias</div>
+                    <ul>
+                        <li><strong>Cajas Físicas y Virtuales:</strong> se administran por sucursal o globales (bancos/billeteras).</li>
+                        <li><strong>Movimientos Manuales:</strong> registro de gastos diarios, retiros o ingresos extra con categoría y motivo.</li>
+                        <li><strong>Transferencia Interna:</strong> valida saldo suficiente en origen y genera egreso/ingreso marcados con <code>es_transferencia = True</code> para que no se computen como venta ni gasto en reportes de rentabilidad.</li>
+                    </ul>
+                </div>
+                <div class="paso-box">
+                    <div class="paso-titulo"><span class="num-badge">7.2</span> Cierre y Arqueo de Caja</div>
+                    <ol>
+                        <li>Contá el dinero físico real de la caja y abrí <strong>Cerrar Caja</strong>.</li>
+                        <li>Ingresá el <strong>Saldo Real</strong> y observaciones.</li>
+                        <li>El sistema calcula la diferencia contra el saldo esperado, guarda el cierre en el <strong>Historial de Cierres</strong>, ajusta el saldo de la caja al monto real y registra un <code>AJUSTE POR ARQUEO</code> si hubo sobrante o faltante.</li>
+                    </ol>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECCIÓN 8 -->
+        <section class="section-block">
+            <div class="section-header">
+                <h2>8. Cartera de Cheques (Físicos y E-Cheqs)</h2>
+                <span class="section-tag">Valores</span>
+            </div>
+            <div class="paso-box">
+                <div class="paso-titulo"><span class="num-badge">8.1</span> Ciclo de Vida del Cheque</div>
+                <table class="manual-table">
+                    <thead>
+                        <tr>
+                            <th width="22%">Operación</th>
+                            <th width="78%">Comportamiento en Cartera, Tesorería y Cuenta Corriente</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>Carga Manual</strong></td>
+                            <td>Registra un cheque inicial en cartera (<code>EN_CARTERA</code>) e ingresa el valor de papel en la caja física seleccionada.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Depósito / Cobro</strong></td>
+                            <td>Resta el valor del papel de la caja física de origen, acredita los fondos en la cuenta bancaria o caja destino y cambia el estado a <code>DEPOSITADO</code> o <code>COBRADO</code>.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Endoso a Proveedor</strong></td>
+                            <td>Desde Pago a Proveedores, entrega el cheque (<code>ENTREGADO</code>) vinculándolo al proveedor y restando la deuda en Cta. Cte. Proveedores.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Rechazo de Cheque</strong></td>
+                            <td>Si estaba depositado/cobrado, reversa el saldo bancario/caja; luego genera un débito en la Cta. Cte. del cliente por <code>Valor Cheque + Gastos Bancarios</code> y lo marca <code>RECHAZADO</code>.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Devolución de Proveedor</strong></td>
+                            <td>Si un proveedor devuelve un cheque endosado, genera Nota de Débito en Cta. Cte. Proveedor por <code>Valor Cheque + Gastos</code> y reingresa el valor a estado <code>EN_CARTERA</code>.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- SECCIÓN 9 -->
+        <section class="section-block">
+            <div class="section-header">
+                <h2>9. Compras, Proveedores y Órdenes de Pago</h2>
+                <span class="section-tag">Abastecimiento</span>
+            </div>
+            <div class="paso-box">
+                <div class="paso-titulo"><span class="num-badge">9.1</span> Carga de Compras (Manual o Excel)</div>
+                <ol>
+                    <li>Seleccioná <strong>Sucursal Destino</strong>, Proveedor, N° Factura, Tipo (<code>FACTURA</code> o <code>NC</code>), Plazo en días, IVA %, Otros Impuestos y Margen Sugerido %.</li>
+                    <li>Cargá ítems manualmente (existentes, alta nueva <code>NEW_</code> o ajuste <code>ADJ_</code>) o importá Excel (<code>codigo</code>, <code>cantidad</code>, <code>costo</code>).</li>
+                    <li>Si un SKU no existía en la sucursal destino, se clona automáticamente allí; suma stock (o resta en <code>NC</code>), actualiza costo y recalcula precio sugerido: <code>costo &times; (1 + margen% / 100)</code>.</li>
+                    <li>Registra la obligación en <strong>Cuenta Corriente de Proveedores</strong> con vencimiento según plazo.</li>
+                </ol>
+            </div>
+            <div class="paso-box">
+                <div class="paso-titulo"><span class="num-badge">9.2</span> Pagos Compuestos, Ajustes y Órdenes de Pago</div>
+                <ul>
+                    <li><strong>Pago Compuesto a Proveedores:</strong> combiná Efectivo, Transferencia y Endoso de Cheques de Terceros, conciliá facturas pendientes de compra e imprimí la <strong>Orden de Pago</strong>.</li>
+                    <li><strong>Notas de Crédito / Débito:</strong> permiten ajustar deuda; si el motivo es <em>"Devolución de Mercadería"</em> en una NC, descuenta automáticamente las unidades del stock local.</li>
+                </ul>
+            </div>
+        </section>
+
+        <!-- SECCIÓN 10 -->
+        <section class="section-block">
+            <div class="section-header">
+                <h2>10. Administración, Auditoría, Backup y Reglas de Oro</h2>
+                <span class="section-tag">Control Total</span>
+            </div>
+            <div class="two-cols">
+                <div class="paso-box">
+                    <div class="paso-titulo"><span class="num-badge">10.1</span> Auditoría y Respaldo SQLite</div>
+                    <ul>
+                        <li><strong>Auditoría Unificada:</strong> consolida en una línea de tiempo 9 tipos de eventos: Ventas, Devoluciones (Caja y Cta.), Ajustes Manuales, Compras, Movimientos de Caja, Cambios de Precios, Traspasos, Cheques y Cierres/Arqueos.</li>
+                        <li><strong>Backup Total (.db):</strong> descarga directa del archivo SQLite con fecha y hora (solo Superadmin).</li>
+                    </ul>
+                </div>
+                <div class="paso-box">
+                    <div class="paso-titulo"><span class="num-badge">10.2</span> Reglas de Oro Operativas</div>
+                    <ul>
+                        <li>Verificar la <strong>Sucursal activa</strong> antes de cargar compras o vender.</li>
+                        <li>No anular deudas borrando registros: usar <strong>Devoluciones</strong> o <strong>NC</strong>.</li>
+                        <li>Conciliar facturas al cobrar/pagar para mantener exacto el reporte de Morosidad.</li>
+                        <li>Realizar <strong>Cierre de Caja</strong> al fin de cada turno y <strong>Backup</strong> semanal.</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECCIÓN 11: FÓRMULAS Y DESCRIPCIÓN DE TODOS LOS REPORTES -->
+        <section class="section-block page-break-before">
+            <div class="section-header">
+                <h2>11. Descripción y Fórmulas Exactas de Todos los Reportes</h2>
+                <span class="section-tag">Especificación Funcional y Matemática</span>
+            </div>
+            <p>Esta sección detalla qué información exhibe cada reporte en pantalla y la lógica matemática exacta programada en el ERP para auditoría contable y toma de decisiones.</p>
+
+            <!-- 11.1 -->
+            <div class="formula-card">
+                <div class="formula-head">
+                    <span class="formula-title">11.1 Comprobante POS, Ajustes, IVA y Cuotas de Tarjeta de Crédito</span>
+                    <span class="formula-route">/pos/procesar-avanzado</span>
+                </div>
+                <p><strong>Qué muestra:</strong> Emite el Remito ("R") o Factura con el detalle de repuestos/ítems manuales, subtotal bruto, recargos/descuentos globales, IVA discriminado, Total Final de la operación (sin recargo financiero de tarjeta) y el cuadro de <em>Forma de Pago y Detalle</em> con cuotas, porcentaje de recargo y monto real abonado en Posnet.</p>
+                <div class="math-expr">Subtotal_Ítems       = &Sigma;(precio_unitario &times; cantidad)
+Neto_Con_Ajustes     = Subtotal_Ítems &times; (1 + Recargo_Global% / 100) &times; (1 - Descuento_Global% / 100)
+TOTAL_FINAL_REMITO   = round(Neto_Con_Ajustes &times; (1 + IVA% / 100), 2)
+
+--- Cálculo exclusivo Tarjeta de Crédito (Posnet / Detalle Remito) ---
+Monto_Recargo_TC     = Neto_Tarjeta &times; (Recargo_Tarjeta% / 100)
+Total_Real_Abonado   = Neto_Tarjeta + Monto_Recargo_TC
+Valor_Cada_Cuota     = Total_Real_Abonado / Cantidad_Cuotas</div>
+                <ul class="var-list">
+                    <li><strong>Nota contable:</strong> <code>Monto_Recargo_TC</code> NO se suma a <code>Venta.total</code>, <code>Caja.saldo_actual</code> ni <code>MovimientoFinanciero</code>; queda registrado en <code>PagoVenta.interes</code> y <code>PagoVenta.cuotas</code> para exhibir el pago real al cliente.</li>
+                </ul>
+            </div>
+
+            <!-- 11.2 -->
+            <div class="formula-card">
+                <div class="formula-head">
+                    <span class="formula-title">11.2 Reporte General de Ventas</span>
+                    <span class="formula-route">/admin/reportes</span>
+                </div>
+                <p><strong>Qué muestra:</strong> Listado histórico de ventas filtrable por rango de fechas, sucursal, cliente, proveedor de los artículos y medio de pago. Exhibe tarjetas KPI con el <strong>Total Bruto vendido</strong>, el monto de <strong>Devoluciones descontadas</strong> (por Caja y Cuenta Corriente), el <strong>Total Neto Recaudado</strong>, cantidad de operaciones y acceso directo para ver/imprimir cada comprobante.</p>
+                <div class="math-expr">Total_Bruto          = &Sigma;(Venta.total)   [de las ventas filtradas]
+Devs_Caja            = &Sigma;(MovimientoFinanciero.monto)   donde venta_id en ventas y metodo_detalle = 'DEVOLUCION'
+Devs_Cta_Cte         = &Sigma;(|MovimientoCtaCte.monto|)     donde venta_id en ventas y tipo = 'DEVOLUCION'
+Total_Devoluciones   = Devs_Caja + Devs_Cta_Cte
+Total_Neto_Ventas    = Total_Bruto - Total_Devoluciones</div>
+            </div>
+
+            <!-- 11.3 -->
+            <div class="formula-card">
+                <div class="formula-head">
+                    <span class="formula-title">11.3 Reporte de Morosidad y Saldo Exigible por Comprobante</span>
+                    <span class="formula-route">/admin/reportes/morosidad &amp; Cta. Cte.</span>
+                </div>
+                <p><strong>Qué muestra:</strong> Listado de clientes y comprobantes impagos con deuda exigible real (descontando tanto cobranzas parciales como devoluciones de mercadería en Cta. Cte.). Divide las deudas en dos vistas con corte a 30 días: <strong>Facturas Vencidas</strong> (indicando días excedidos) y <strong>Próximas a Vencer</strong> (indicando días restantes), ordenadas por cliente y antigüedad.</p>
+                <div class="math-expr">Devs_Cta_Venta       = &Sigma;(|MovimientoCtaCte.monto|)   donde venta_id = Venta.id y tipo = 'DEVOLUCION'
+Saldo_Pendiente      = round(Venta.total - Venta.total_pagado - Devs_Cta_Venta, 2)
+Saldo_Neto_Cliente   = &Sigma;(MovimientoCtaCte.monto del cliente)
+
+Criterio de inclusión:
+  • Excluir si Venta.esta_pagada = True
+  • Excluir si Saldo_Pendiente &le; 0.01
+  • Excluir si Saldo_Neto_Cliente &le; 0.01
+
+Categorización a 30 días:
+  Días_Pasados       = (Hoy - Fecha_Venta).days
+  Si Días_Pasados &gt; 30  &rarr; VENCIDA   | Días_Excedidos = Días_Pasados - 30
+  Si Días_Pasados &le; 30  &rarr; PRÓXIMA   | Días_Restantes = 30 - Días_Pasados</div>
+            </div>
+
+            <!-- 11.4 -->
+            <div class="formula-card">
+                <div class="formula-head">
+                    <span class="formula-title">11.4 Reporte de Deudas con Proveedores y Compras</span>
+                    <span class="formula-route">/admin/reportes/deudas-proveedores &amp; /admin/compras</span>
+                </div>
+                <p><strong>Qué muestra:</strong> Detalle de facturas de compra a proveedores con saldo pendiente de cancelación, clasificadas en <strong>Vencidas</strong> o <strong>Próximas a Vencer</strong> según el plazo pactado. Exhibe proveedor, fecha de vencimiento real, días de atraso o restantes, saldo por comprobante y deuda total del filtro.</p>
+                <div class="math-expr">Total_Compra         = (Subtotal_Ítems &times; (1 + IVA_Compra% / 100) + Otros_Impuestos) &times; Signo_Comprobante
+  [Signo_Comprobante = -1 si tipo = 'NC' (Nota de Crédito), +1 si es Factura]
+Precio_Venta_Sug     = Costo_Unitario &times; (1 + Margen_Sugerido% / 100)
+
+Saldo_Compra         = Compra.total - Compra.total_pagado   (se lista cuando Compra.total &gt; Compra.total_pagado)
+Días_Diferencia      = (Fecha_Vencimiento_Compra - Hoy).days
+  • VENCIDA: Días_Diferencia &lt; 0  (Días_Atraso = |Días_Diferencia|)
+  • PRÓXIMA: Días_Diferencia &ge; 0  (Días_Restantes = Días_Diferencia)</div>
+            </div>
+
+            <!-- 11.5 -->
+            <div class="formula-card">
+                <div class="formula-head">
+                    <span class="formula-title">11.5 Reporte de Rentabilidad Premium (Por Sucursal y Consolidado)</span>
+                    <span class="formula-route">/admin/reportes/rentabilidad-premium</span>
+                </div>
+                <p><strong>Qué muestra:</strong> Tablero financiero gerencial por período y sucursal que muestra: valorización actual del stock (a costo y a venta), ventas brutas, devoluciones (desglosadas en Caja y Cta. Cte.), ventas netas, IVA débito (facturadas) vs. IVA crédito (compras), compras, gastos operativos, cobranzas de Cta. Cte., utilidad estimada neta de IVA, comparativa contra el período anterior, saldos vigentes de clientes/proveedores, Top 5 productos más vendidos y total de cheques rechazados.</p>
+                <div class="math-expr">Stock_Val_Costo      = &Sigma;(Repuesto.stock &times; Repuesto.costo)
+Stock_Val_Venta      = &Sigma;(Repuesto.stock &times; Repuesto.precio)
+
+Ventas_Bruto         = &Sigma;(Venta.total)   [en rango desde..hasta]
+Devoluciones         = &Sigma;(MovFinanciero 'DEVOLUCION') + &Sigma;(|MovCtaCte 'DEVOLUCION'|)
+Ventas_Netas         = Ventas_Bruto - Devoluciones
+IVA_Ventas_Fact      = &Sigma;(Venta.total - (Venta.total / 1.21))   [solo donde estado_arca = 'FACTURADO']
+
+Compras_Período      = &Sigma;(MovimientoCtaCteProveedor.monto &gt; 0 en rango)
+IVA_Compras_CF       = &Sigma;(Compra.subtotal &times; Compra.iva_porcentaje / 100)
+Gastos_Operativos    = &Sigma;(MovFinanciero.monto)   [tipo = 'EGRESO', excluyendo DEVOLUCION]
+Cobranzas_Cta_Cte    = &Sigma;(MovFinanciero.monto)   [tipo = 'INGRESO' donde venta_id IS NULL]
+
+Utilidad_Neta_IVA    = (Ventas_Netas / 1.21) - (Compras_Período / 1.21) - (Gastos_Operativos / 1.21)</div>
+            </div>
+
+            <!-- 11.6 -->
+            <div class="formula-card">
+                <div class="formula-head">
+                    <span class="formula-title">11.6 Reporte de Rentabilidad por Ventas / Ítem</span>
+                    <span class="formula-route">/admin/reportes/rentabilidad-ventas</span>
+                </div>
+                <p><strong>Qué muestra:</strong> Análisis minucioso renglón por renglón de cada artículo vendido en el período (filtrable por sucursal y cliente): comprobante, fecha, SKU proveedor, cantidad, precio de venta, descuento aplicado, costo unitario con su alícuota de IVA de compra, costo total de línea, ganancia en pesos y margen `%` sobre costo. Incluye cuadro aparte de devoluciones, totales netos globales y descarga en Excel (<code>.xlsx</code>) / CSV.</p>
+                <div class="math-expr">--- Por cada renglón vendido ---
+Subtotal_Bruto       = Cantidad &times; Precio_Unitario
+Desc_Ítem            = Descuento de línea (o prorrateo: Desc_Global_Venta &times; (Subtotal_Bruto / Suma_Bruta_Venta))
+Subtotal_Venta_Neta  = max(0, Subtotal_Bruto - Desc_Ítem)
+
+Subtotal_Costo_Base  = Cantidad &times; Costo_Unitario
+IVA_Compra_Ítem      = Subtotal_Costo_Base &times; (Alícuota_IVA_Compra% / 100)   [si compró con IVA; si no, 0]
+Costo_Total_Línea    = Subtotal_Costo_Base + IVA_Compra_Ítem
+Ganancia_Ítem        = Subtotal_Venta_Neta - Costo_Total_Línea
+Margen_Sobre_Costo%  = ((Subtotal_Venta_Neta / Costo_Total_Línea) - 1) &times; 100   [100% si Costo = 0 y Venta &gt; 0]
+
+--- Totales globales del período ---
+Venta_Neta_Real      = (&Sigma;Subtotal_Bruto - &Sigma;Desc_Ítem) - Total_Devoluciones_Caja_y_Cta
+Ganancia_Neta_Real   = Venta_Neta_Real - &Sigma;Costo_Total_Línea
+Margen_Global_Costo% = ((Venta_Neta_Real / &Sigma;Costo_Total_Línea) - 1) &times; 100
+Margen_Sobre_Venta%  = (Ganancia_Neta_Real / Venta_Neta_Real) &times; 100</div>
+            </div>
+
+            <!-- 11.7 -->
+            <div class="formula-card">
+                <div class="formula-head">
+                    <span class="formula-title">11.7 Reporte Integral de Stock, Kardex Valorizado, Rotación y ABC</span>
+                    <span class="formula-route">/admin/reportes/stock-integral</span>
+                </div>
+                <p><strong>Qué muestra:</strong> Kardex consolidado y auditoría completa de inventario filtrable por fechas, sucursal, proveedor, cliente, categoría, marca, estado, actividad y clase ABC. Muestra por cada SKU: stock inicial y su valorización, compras del período, ventas brutas/netas, CMV, ganancia, margen %, ajustes, stock de cierre y hoy, rotación, días de cobertura, estado automático, clasificación Pareto ABC, 6 gráficas interactivas y exportación multi-hoja a Excel (<code>.xlsx</code>) / CSV.</p>
+                <div class="math-expr">--- Retroceso Matemático Exacto de Inventario ---
+Stock_Cierre         = Stock_Hoy - Compras_Post_Hasta + Ventas_Post_Hasta - Ajustes_Post_Hasta
+Stock_Inicio         = Stock_Cierre - Compras_Período + Ventas_Período - Ajustes_Período
+Costo_c_IVA          = Costo_Base_Unitario &times; (1 + Alícuota_IVA% / 100)
+
+Val_Inicio_Costo     = Stock_Inicio &times; Costo_c_IVA
+Val_Cierre_Costo     = Stock_Cierre &times; Costo_c_IVA
+Val_Cierre_Venta     = Stock_Cierre &times; Precio_Venta_Unitario
+
+--- Desempeño Comercial y Cobertura ---
+Ganancia_Ítem        = Venta_Neta_Ítem - Costo_CMV
+Margen_s_Venta%      = (Ganancia_Ítem / Venta_Neta_Ítem) &times; 100
+Stock_Promedio       = (max(Stock_Inicio, 0) + max(Stock_Cierre, 0)) / 2
+Rotación             = Unidades_Vendidas / Stock_Promedio
+Días_Cobertura       = Stock_Cierre / (Unidades_Vendidas / Días_del_Período)   [999 si sin ventas y stock &gt; 0]
+
+--- Estados Automáticos de Stock ---
+  1. SIN STOCK     : Stock_Cierre &le; 0
+  2. CRÍTICO       : Stock_Mínimo &gt; 0 y Stock_Cierre &le; Stock_Mínimo
+  3. INMOVILIZADO  : Unidades_Vendidas &le; 0 y Stock_Cierre &gt; 0
+  4. SOBRESTOCK    : Stock_Mínimo &gt; 0, Stock_Cierre &ge; (Stock_Mínimo &times; 4) y Días_Cobertura &gt; 90
+  5. ÓPTIMO        : Resto de artículos activos
+
+--- Clasificación Pareto ABC (ordenado por Venta Neta $ descendente) ---
+%Acumulado = (&Sigma;_acumulada Venta_Neta / Total_Ventas_Período) &times; 100
+  • Clase A : %Acumulado &le; 80%   |   • Clase B : 80% &lt; %Acumulado &le; 95%   |   • Clase C : &gt; 95% o sin ventas</div>
+            </div>
+
+            <!-- 11.8 -->
+            <div class="formula-card">
+                <div class="formula-head">
+                    <span class="formula-title">11.8 Reporte de Pedidos a Proveedores (Estacionalidad y Reposición)</span>
+                    <span class="formula-route">/reportes/pedidos-proveedores</span>
+                </div>
+                <p><strong>Qué muestra:</strong> Asistente inteligente de compras que compara las unidades vendidas en el período elegido contra las mismas fechas del año anterior. Exhibe por repuesto (filtrable por proveedor y sucursal): tendencia estacional (Alta Demanda, Baja Demanda, Estable o Sin Movimiento), variación porcentual, stock actual vs. mínimo, demanda proyectada, <strong>unidades sugeridas a pedir</strong> e <strong>inversión total estimada</strong>.</p>
+                <div class="math-expr">--- Comparación Interanual [desde..hasta] vs [mismas fechas del año anterior] ---
+Si V_anterior &gt; 0  &rarr; Variación% = ((V_actual - V_anterior) / V_anterior) &times; 100
+Si V_anterior = 0 y V_actual &gt; 0 &rarr; Variación% = +100%
+
+Tendencia Estacional:
+  • Alta Demanda : Variación% &ge; +20%
+  • Baja Demanda : Variación% &le; -20%
+  • Estable      : -20% &lt; Variación% &lt; +20%
+  • Sin Movim.   : V_actual = 0 y V_anterior = 0
+
+--- Cálculo de Sugerencia de Compra ---
+Déficit_Mínimo       = max(0, Stock_Mínimo - Stock_Actual)
+Demanda_Proyectada   = (V_actual &times; 0.70) + (V_anterior &times; 0.30)   [si V_anterior = 0, usa V_actual]
+Sugerencia_Compra    = ceil(Déficit_Mínimo + (Demanda_Proyectada &times; 0.50))
+  * Regla de freno: Si Stock_Actual &ge; (Stock_Mínimo + V_actual) &rarr; Sugerencia_Compra = 0
+Inversión_Estimada   = Sugerencia_Compra &times; Costo_Unitario</div>
+            </div>
+
+            <!-- 11.9 -->
+            <div class="formula-card">
+                <div class="formula-head">
+                    <span class="formula-title">11.9 Inteligencia Predictiva y Simulador de Escenarios</span>
+                    <span class="formula-route">/reportes/predictivo-inteligencia</span>
+                </div>
+                <p><strong>Qué muestra:</strong> Simulador gerencial con selector de escenario comercial (Temporada Alta, Moderado, Conservador) y tasa de inflación esperada. Muestra proyección de facturación a <strong>30, 60 y 90 días</strong> basada en los últimos 6 meses, tabla de <strong>riesgo de quiebre y días de autonomía</strong> por producto, presupuesto de reposición a 45 días ajustado por inflación, capital inmovilizado en inventario y cobranza estimada a 30 días.</p>
+                <div class="math-expr">Multiplicador_Escenario = 1.25 (Temporada Alta) | 1.00 (Moderado) | 0.85 (Conservador)
+
+--- Proyección de Facturación a 30 / 60 / 90 días (Regresión Lineal últimos 6 meses) ---
+Pendiente (m)        = [N&Sigma;(x&middot;y) - (&Sigma;x)(&Sigma;y)] / [N&Sigma;(x&sup2;) - (&Sigma;x)&sup2;]
+Intersección (b)     = (&Sigma;y - m&middot;&Sigma;x) / N
+Proyección_Mes(t)    = max(0, b + m &times; x_t) &times; Multiplicador_Escenario
+  (Suma de las predicciones de los próximos 1, 2 y 3 meses)
+
+--- Autonomía, Riesgo de Quiebre y Reposición a 45 días ---
+Ritmo_Diario         = (Vendido_Últimos_45d / 45) &times; Multiplicador_Escenario
+Días_Autonomía       = floor(Stock_Actual / Ritmo_Diario)   [0 si stock &le; 0 | 999 si ritmo = 0]
+Riesgo               = Crítico (0d) | Alto (&le; 15d) | Medio (16-30d) | Bajo (&gt; 30d)
+
+Costo_Proyectado     = Costo_Actual &times; (1 + Factor_Inflación% / 100)
+Necesidad_45d        = max(0, (ceil(Ritmo_Diario &times; 45) + Stock_Mínimo) - Stock_Actual)
+Inversión_Requerida  = Necesidad_45d &times; Costo_Proyectado
+
+--- Liquidez y Capital ---
+Capital_Inmovilizado = &Sigma;(Repuesto.stock &times; Repuesto.costo)   [donde stock &gt; 0]
+Cobranza_Est_30d     = Total_Deuda_Cta_Cte_Clientes &times; 0.70</div>
+            </div>
+
+            <!-- 11.10 -->
+            <div class="formula-card">
+                <div class="formula-head">
+                    <span class="formula-title">11.10 Reportes Operativos, Histórico de Cheques, Auditoría y Arqueos</span>
+                    <span class="formula-route">Tesorería / Cheques / Auditoría</span>
+                </div>
+                <p><strong>Qué muestran:</strong></p>
+                <ul class="var-list" style="margin-bottom: 6px;">
+                    <li><strong>Operaciones Detalladas (<code>/admin/reporte-operaciones-detallado</code>):</strong> Cruce de Ventas, Compras, Cobranzas y Pagos externos por fecha, sucursal, caja y cliente con balance neto por caja (sin duplicar transferencias internas).</li>
+                    <li><strong>Histórico de Cheques (<code>/admin/cheques/reporte-historico</code>):</strong> Listado completo de valores filtrable por tipo (Físico vs. E-Cheq), sucursal, banco, cliente, estado y vencimiento, con totales monetarios y conteo por estado.</li>
+                    <li><strong>Auditoría Unificada (<code>/admin/auditoria</code>):</strong> Bitácora cronológica de 9 tipos de operaciones (Ventas, Devoluciones, Ajustes Cta. Cte., Compras, Caja, Precios, Traspasos, Cheques y Cierres) con usuario, sucursal y referencia.</li>
+                    <li><strong>Historial de Cierres (<code>/admin/tesoreria/historial-cierres</code>):</strong> Registro de cada arqueo efectuado con saldo esperado, real contado, diferencia y observaciones.</li>
+                </ul>
+                <div class="math-expr">Devolución por Ítem  = Precio_Unitario_Venta &times; (1 - Dto_Devolución% / 100) &times; Cantidad_Devuelta
+Arqueo / Cierre Caja = Diferencia = Saldo_Real_Contado - Saldo_Esperado_Sistema
+Operaciones Detalle  = Balance_Caja = Total_Cobrado - Total_Pagado  [excluye es_transferencia = True]
+                     | Ventas_Netas = Ventas_Brutas - Devoluciones_Caja
+Histórico Cheques    = Total_Cartera = Total_Físicos + Total_ECheqs   (con conteo por estado)</div>
+            </div>
+        </section>
+
+        <footer class="doc-footer">
+            <span>VACAN RADIADORES — Manual Operativo y Fórmulas v3.5</span>
+            <span>Documento interno de capacitación y auditoría</span>
+        </footer>
+    </div>
+</body>
+</html>

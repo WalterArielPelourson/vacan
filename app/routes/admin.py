@@ -1612,31 +1612,69 @@ def pago_compuesto_cliente(id):
 def reporte_morosidad():
     try:
         # 1. Parámetros de filtro y fecha actual
-        filtro = request.args.get('filtro', 'vencidas') # 'vencidas' o 'proximas'
+        filtro = request.args.get('filtro', 'vencidas')  # 'vencidas' o 'proximas'
         hoy = get_argentina_time().date()
-        
+
         # 2. Consulta base con filtro opcional por sucursal para admin y vendedor
         query_v = Venta.query.options(joinedload(Venta.cliente))
-        
+
         if current_user.rol in ['admin', 'vendedor']:
             query_v = query_v.filter(Venta.sucursal_id == current_user.sucursal_id)
 
         ventas_todas = query_v.all()
-        
+
+        # 2.b. Total devuelto en Cuenta Corriente por cada venta (cubre devoluciones históricas y nuevas)
+        devs_cta_query = db.session.query(
+            MovimientoCtaCte.venta_id,
+            func.sum(func.abs(MovimientoCtaCte.monto))
+        ).filter(
+            MovimientoCtaCte.venta_id.isnot(None),
+            MovimientoCtaCte.tipo == 'DEVOLUCION'
+        ).group_by(MovimientoCtaCte.venta_id).all()
+
+        devs_por_venta = {
+            vid: round(float(monto or 0.0), 2)
+            for vid, monto in devs_cta_query
+        }
+
+        # 2.c. Saldo neto real en Cuenta Corriente por cliente (en la sucursal del usuario o global)
+        saldos_cta_query = db.session.query(
+            MovimientoCtaCte.cliente_id,
+            func.sum(MovimientoCtaCte.monto)
+        )
+        if current_user.rol in ['admin', 'vendedor']:
+            saldos_cta_query = saldos_cta_query.filter(
+                MovimientoCtaCte.sucursal_id == current_user.sucursal_id
+            )
+        saldos_cta_por_cliente = {
+            cid: round(float(monto or 0.0), 2)
+            for cid, monto in saldos_cta_query.group_by(MovimientoCtaCte.cliente_id).all()
+        }
+
         reporte = []
         total_deuda_filtro = 0.0
 
         for v in ventas_todas:
-            # 🛡️ PROTECCIÓN 1: Evitar None en total y total_pagado
+            # Si ya figura marcada como pagada/saldada, ignorar
+            if getattr(v, 'esta_pagada', False):
+                continue
+
+            # Si el cliente tiene cuenta corriente y su saldo neto actual es <= 0, no debe nada
+            if v.cliente_id and v.cliente_id in saldos_cta_por_cliente:
+                if saldos_cta_por_cliente[v.cliente_id] <= 0.01:
+                    continue
+
+            # PROTECCIÓN 1: Evitar None en total, total_pagado y descontar devoluciones en Cta. Cte.
             tot = float(v.total or 0.0)
             pag = float(v.total_pagado or 0.0)
-            saldo = round(tot - pag, 2)
+            dev_v = devs_por_venta.get(v.id, 0.0)
+            saldo = round(tot - pag - dev_v, 2)
 
-            # Si ya está saldada o no tiene saldo, ignorar
+            # Si ya está saldada o cubierta por devoluciones, ignorar
             if saldo <= 0.01:
                 continue
 
-            # 🛡️ PROTECCIÓN 2: Manejo de fechas seguro
+            # PROTECCIÓN 2: Manejo de fechas seguro
             if not v.fecha:
                 continue
 
@@ -1646,11 +1684,11 @@ def reporte_morosidad():
                 fecha_venta = v.fecha
 
             dias_pasados = (hoy - fecha_venta).days
-            
+
             # Categorización a 30 días
             es_vencida = dias_pasados > 30
-            
-            # 🛡️ PROTECCIÓN 3: Si no tiene cliente o es None
+
+            # PROTECCIÓN 3: Si no tiene cliente o es None
             nombre_cliente = v.cliente.razon_social if v.cliente else 'Consumidor Final / Sin Cliente'
 
             # Aplicamos el filtro de la vista
@@ -1658,7 +1696,7 @@ def reporte_morosidad():
                 reporte.append({
                     'venta': v,
                     'cliente': v.cliente,
-                    'nombre_cliente': nombre_cliente, # Para ordenar sin error
+                    'nombre_cliente': nombre_cliente,
                     'dias_pasados': dias_pasados,
                     'dias_excedidos': dias_pasados - 30 if es_vencida else 0,
                     'dias_restantes': 30 - dias_pasados if not es_vencida else 0,
@@ -1666,13 +1704,13 @@ def reporte_morosidad():
                 })
                 total_deuda_filtro += saldo
 
-        # 🛡️ PROTECCIÓN 4: Ordenar usando 'nombre_cliente' (nunca es None)
+        # PROTECCIÓN 4: Ordenar usando 'nombre_cliente' (nunca es None)
         reporte.sort(key=lambda x: (x['nombre_cliente'], -x['dias_pasados']))
 
-        return render_template('admin/reporte_morosidad.html', 
-                               reporte=reporte, 
-                               filtro=filtro, 
-                               total=total_deuda_filtro,
+        return render_template('admin/reporte_morosidad.html',
+                               reporte=reporte,
+                               filtro=filtro,
+                               total=round(total_deuda_filtro, 2),
                                hoy=hoy)
 
     except Exception as e:
@@ -1680,6 +1718,7 @@ def reporte_morosidad():
         print("ERROR CRÍTICO EN REPORTE MOROSIDAD:", traceback.format_exc())
         flash(f"Error al generar reporte de morosidad: {str(e)}", "danger")
         return redirect(url_for('inventory.index'))
+    
     
     
 @admin_bp.route('/cta-cte/cobrar/<int:cliente_id>', methods=['POST'])
@@ -4032,73 +4071,94 @@ def modulo_devoluciones():
 @login_required
 @roles_required('admin', 'superadmin', 'vendedor')
 def procesar_devolucion():
-    data = request.get_json()
+    data = request.get_json() or {}
     venta_id = data.get('venta_id')
-    items_a_devolver = data.get('items') # Ahora esperamos: {detalle_id, cantidad, descuento_porcentaje}
-    metodo = data.get('metodo') 
+    items_a_devolver = data.get('items', [])
+    metodo = data.get('metodo')
     caja_id = data.get('caja_id')
 
     venta = Venta.query.get_or_404(venta_id)
-    total_reintegro = 0
+    total_reintegro = 0.0
 
     try:
         for item in items_a_devolver:
-            detalle = DetalleVenta.query.get(item['detalle_id'])
-            cant_dev = int(item['cantidad'])
-            # Obtenemos el descuento, si no viene, por defecto es 0
-            dto_porcentaje = float(item.get('descuento', 0))
-            
-            if cant_dev <= 0: continue
+            detalle = DetalleVenta.query.get(item.get('detalle_id'))
+            if not detalle:
+                continue
+
+            cant_dev = int(item.get('cantidad') or 0)
+            dto_porcentaje = float(item.get('descuento', 0) or 0)
+
+            if cant_dev <= 0:
+                continue
 
             # 1. RE-INGRESAR STOCK
             if detalle.repuesto_id:
                 rep = Repuesto.query.get(detalle.repuesto_id)
                 if rep:
                     rep.stock += cant_dev
-            
+
             # 2. CALCULAR MONTO CON DESCUENTO
-            # El precio original guardado en la venta
-            precio_original = detalle.precio_unitario
-            
-            # Calculamos el precio de devolución aplicando el descuento
-            # Ejemplo: Si el precio es 100 y el descuento es 10%, devuelve 90.
-            precio_devolucion = precio_original * (1 - (dto_porcentaje / 100))
-            
+            precio_original = float(detalle.precio_unitario or 0.0)
+            precio_devolucion = precio_original * (1 - (dto_porcentaje / 100.0))
             monto_item = precio_devolucion * cant_dev
             total_reintegro += monto_item
+
+        total_reintegro = round(total_reintegro, 2)
 
         # 3. GESTIÓN FINANCIERA
         if total_reintegro > 0:
             if metodo == 'CTA_CTE':
+                if not venta.cliente_id:
+                    raise Exception("No se puede acreditar en Cuenta Corriente una venta sin cliente asignado.")
+
+                suc_mov = venta.sucursal_id or current_user.sucursal_id
+
                 # Registramos el movimiento en la cuenta corriente del cliente como DEVOLUCION
                 nuevo_mov = MovimientoCtaCte(
                     cliente_id=venta.cliente_id,
-                    venta_id=venta.id,  
-                    monto=-total_reintegro, 
-                    tipo='DEVOLUCION', # <--- CORREGIDO: ahora es 'DEVOLUCION' (antes era 'PAGO')
-                    sucursal_id=current_user.sucursal_id,
+                    venta_id=venta.id,
+                    monto=-total_reintegro,
+                    tipo='DEVOLUCION',
+                    sucursal_id=suc_mov,
                     descripcion=f"Crédito por Devolución (con dto) - Venta #{venta.id}"
                 )
                 db.session.add(nuevo_mov)
+                db.session.flush()
 
-                # Ajustamos el saldo de la venta para que quede equilibrada en Cta Cte
-                if venta.total_pagado and venta.total_pagado >= total_reintegro:
-                    venta.total_pagado -= total_reintegro
+                # Verificamos si entre pagos reales y devoluciones la venta quedó completamente cubierta
+                total_devs_venta = db.session.query(
+                    func.sum(func.abs(MovimientoCtaCte.monto))
+                ).filter(
+                    MovimientoCtaCte.venta_id == venta.id,
+                    MovimientoCtaCte.tipo == 'DEVOLUCION'
+                ).scalar() or 0.0
+
+                saldo_pendiente_venta = round(
+                    float(venta.total or 0.0) - float(venta.total_pagado or 0.0) - float(total_devs_venta),
+                    2
+                )
+                if saldo_pendiente_venta <= 0.01:
+                    venta.esta_pagada = True
+                    if hasattr(venta, 'estado'):
+                        venta.estado = 'PAGADA'
             else:
-                # Salida de dinero real de la caja física o virtual seleccionada
-                caja = Caja.query.get(caja_id)
-                if caja:
-                    caja.saldo_actual -= total_reintegro
-                    mov_f = MovimientoFinanciero(
-                        caja_id=caja.id,
-                        monto=total_reintegro,
-                        tipo='EGRESO',
-                        motivo=f"Reintegro por Devolución (con dto) - Venta #{venta.id}",
-                        metodo_detalle='DEVOLUCION',
-                        usuario_id=current_user.id,
-                        venta_id=venta.id
-                    )
-                    db.session.add(mov_f)
+                # Salida de dinero real de la caja física o virtual activa y autorizada
+                caja = obtener_caja_autorizada(caja_id) if 'obtener_caja_autorizada' in globals() else Caja.query.get(caja_id)
+                if not caja:
+                    raise Exception("La caja seleccionada está inactiva o no pertenece a su sucursal.")
+
+                caja.saldo_actual = round((caja.saldo_actual or 0.0) - total_reintegro, 2)
+                mov_f = MovimientoFinanciero(
+                    caja_id=caja.id,
+                    monto=total_reintegro,
+                    tipo='EGRESO',
+                    motivo=f"Reintegro por Devolución (con dto) - Venta #{venta.id}",
+                    metodo_detalle='DEVOLUCION',
+                    usuario_id=current_user.id,
+                    venta_id=venta.id
+                )
+                db.session.add(mov_f)
 
         db.session.commit()
         return jsonify({"status": "ok", "message": f"Se reintegraron ${total_reintegro:,.2f} con éxito."})
@@ -4106,7 +4166,9 @@ def procesar_devolucion():
     except Exception as e:
         db.session.rollback()
         return jsonify({"status": "error", "message": str(e)}), 500
-
+    
+    
+    
 import io
 from flask import send_file
 import csv    
@@ -5695,3 +5757,18 @@ def reporte_stock_integral():
         categorias=sorted(categorias_set),
         marcas=sorted(marcas_set)
     )
+    
+    
+    
+@admin_bp.route('/manual-usuario')
+@login_required
+def manual_usuario():
+    hoy = get_argentina_time()
+    return render_template('admin/manual_usuario.html', hoy=hoy)
+
+
+@admin_bp.route('/manual-usuario/imprimir')
+@login_required
+def manual_usuario_imprimir():
+    hoy = get_argentina_time()
+    return render_template('print/manual_usuario_print.html', hoy=hoy)
