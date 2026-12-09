@@ -7,7 +7,7 @@
         <p class="text-muted">Listado de comprobantes con saldo pendiente.</p>
     </div>
     
-    <!-- BUSCADOR INTELIGENTE (NUEVO) -->
+    <!-- BUSCADOR INTELIGENTE -->
     <div class="col-md-4">
         <div class="input-group shadow-sm">
             <span class="input-group-text bg-white border-dark"><i class="bi bi-search text-pink"></i></span>
@@ -30,45 +30,126 @@
 </div>
 
 <!-- TARJETAS DE RESUMEN -->
-<div class="row mb-4">
+<div class="row mb-4 g-3">
     <div class="col-md-4">
-        <div class="card bg-dark text-white border-0 shadow-sm p-3">
+        <div class="card bg-dark text-white border-0 shadow-sm p-3 h-100" style="border-left: 5px solid var(--vacan-pink) !important;">
             <h6 class="text-white-50 small text-uppercase fw-bold mb-1">Deuda en este Filtro</h6>
-            <h2 class="fw-bold mb-0 text-pink">${{ "{:,.2f}".format(total) }}</h2>
+            <h2 class="fw-bold mb-0 text-pink" id="totalDeudaMora">${{ "{:,.2f}".format(total) }}</h2>
         </div>
     </div>
     <div class="col-md-4">
-        <div class="card bg-white border-0 shadow-sm p-3 border-start border-primary border-5">
+        <div class="card bg-white border-0 shadow-sm p-3 border-start border-primary border-5 h-100">
             <h6 class="text-muted small text-uppercase fw-bold">Facturas Listadas</h6>
             <h2 class="fw-bold mb-0 text-dark" id="countMora">{{ reporte|length }}</h2>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card bg-white border-0 shadow-sm p-3 h-100 d-flex justify-content-center">
+            <label for="ordenMora" class="text-muted small text-uppercase fw-bold mb-1">Ordenar Listado Por</label>
+            <select id="ordenMora" class="form-select form-select-sm border-dark fw-semibold">
+                <option value="cliente_asc" selected>Cliente (A - Z)</option>
+                <option value="cliente_desc">Cliente (Z - A)</option>
+                <option value="dias_desc">{{ 'Mayor Mora primero' if filtro == 'vencidas' else 'Más Días Restantes primero' }}</option>
+                <option value="dias_asc">{{ 'Menor Mora primero' if filtro == 'vencidas' else 'Más Próximas a Vencer primero' }}</option>
+                <option value="saldo_desc">Mayor Saldo Pendiente</option>
+                <option value="saldo_asc">Menor Saldo Pendiente</option>
+                <option value="total_desc">Mayor Importe Total</option>
+                <option value="total_asc">Menor Importe Total</option>
+                <option value="fecha_desc">Fecha Emisión (Más reciente)</option>
+                <option value="fecha_asc">Fecha Emisión (Más antigua)</option>
+                <option value="comprobante_desc">Comprobante (Mayor N°)</option>
+                <option value="comprobante_asc">Comprobante (Menor N°)</option>
+            </select>
         </div>
     </div>
 </div>
 
 <!-- TABLA DE DETALLE -->
 <div class="card shadow border-0">
+    <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center">
+        <span>DETALLE DE COMPROBANTES PENDIENTES</span>
+        <small class="text-white-50 fw-normal">Tip: Hacé clic en las flechas de cada columna para ordenar</small>
+    </div>
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light border-bottom">
+            <table class="table table-hover align-middle mb-0" id="tableMorosidad">
+                <thead class="table-dark border-bottom">
                     <tr>
-                        <th>Cliente / Contacto</th>
-                        <th>Comprobante</th>
-                        <th>Fecha Emisión</th>
-                        <th class="text-center">Estado de Plazo</th>
-                        <th class="text-end">Importe Total</th>
-                        <th class="text-end">Saldo Pendiente</th>
+                        <th class="sortable-th" data-col="cliente" onclick="ordenarPorColumnaMora('cliente')" title="Ordenar por Cliente">
+                            <span class="th-sort-content">
+                                <span>Cliente / Contacto</span>
+                                <span class="sort-arrows">
+                                    <i class="bi bi-caret-up-fill arrow-up"></i>
+                                    <i class="bi bi-caret-down-fill arrow-down"></i>
+                                </span>
+                            </span>
+                        </th>
+                        <th class="sortable-th" data-col="comprobante" onclick="ordenarPorColumnaMora('comprobante')" title="Ordenar por Comprobante">
+                            <span class="th-sort-content">
+                                <span>Comprobante</span>
+                                <span class="sort-arrows">
+                                    <i class="bi bi-caret-up-fill arrow-up"></i>
+                                    <i class="bi bi-caret-down-fill arrow-down"></i>
+                                </span>
+                            </span>
+                        </th>
+                        <th class="sortable-th" data-col="fecha" onclick="ordenarPorColumnaMora('fecha')" title="Ordenar por Fecha de Emisión">
+                            <span class="th-sort-content">
+                                <span>Fecha Emisión</span>
+                                <span class="sort-arrows">
+                                    <i class="bi bi-caret-up-fill arrow-up"></i>
+                                    <i class="bi bi-caret-down-fill arrow-down"></i>
+                                </span>
+                            </span>
+                        </th>
+                        <th class="text-center sortable-th" data-col="dias" onclick="ordenarPorColumnaMora('dias')" title="Ordenar por Días / Estado de Plazo">
+                            <span class="th-sort-content justify-content-center">
+                                <span>Estado de Plazo</span>
+                                <span class="sort-arrows">
+                                    <i class="bi bi-caret-up-fill arrow-up"></i>
+                                    <i class="bi bi-caret-down-fill arrow-down"></i>
+                                </span>
+                            </span>
+                        </th>
+                        <th class="text-end sortable-th" data-col="total" onclick="ordenarPorColumnaMora('total')" title="Ordenar por Importe Total">
+                            <span class="th-sort-content justify-content-end">
+                                <span>Importe Total</span>
+                                <span class="sort-arrows">
+                                    <i class="bi bi-caret-up-fill arrow-up"></i>
+                                    <i class="bi bi-caret-down-fill arrow-down"></i>
+                                </span>
+                            </span>
+                        </th>
+                        <th class="text-end sortable-th" data-col="saldo" onclick="ordenarPorColumnaMora('saldo')" title="Ordenar por Saldo Pendiente">
+                            <span class="th-sort-content justify-content-end">
+                                <span>Saldo Pendiente</span>
+                                <span class="sort-arrows">
+                                    <i class="bi bi-caret-up-fill arrow-up"></i>
+                                    <i class="bi bi-caret-down-fill arrow-down"></i>
+                                </span>
+                            </span>
+                        </th>
                         <th class="text-center">Acción</th>
                     </tr>
                 </thead>
                 <tbody id="tableMora">
                     {% for item in reporte %}
-                    <!-- Agregamos clase 'mora-row' y data-info para el filtro inteligente protegido contra None -->
+                    {% set fecha_txt = item.venta.fecha.strftime('%d/%m/%Y') if (item.venta.fecha and item.venta.fecha.strftime is defined) else (item.venta.fecha or 'S/F') %}
+                    {% set fecha_ord = item.venta.fecha.strftime('%Y%m%d%H%M') if (item.venta.fecha and item.venta.fecha.strftime is defined) else '0' %}
+                    {% set dias_ord = item.dias_excedidos if filtro == 'vencidas' else item.dias_restantes %}
+                    {% set nombre_cli = item.cliente.razon_social if item.cliente else 'Consumidor Final / Sin Asignar' %}
+                    <!-- Agregamos clase 'mora-row' y atributos data-* para búsqueda y ordenamiento por columnas -->
                     <tr class="mora-row {% if filtro == 'vencidas' %} table-danger {% else %} table-warning {% endif %}" 
                         data-info="{{ (item.cliente.razon_social|lower if item.cliente else 'consumidor final') }} {{ (item.cliente.cuit|replace('-', '') if item.cliente and item.cliente.cuit else '') }}"
+                        data-cliente="{{ nombre_cli|lower }}"
+                        data-comprobante="{{ item.venta.id }}"
+                        data-fecha="{{ fecha_ord }}"
+                        data-dias="{{ dias_ord }}"
+                        data-total="{{ '%.2f'|format(item.venta.total or 0) }}"
+                        data-saldo="{{ '%.2f'|format(item.saldo or 0) }}"
                         style="--bs-table-bg: transparent;">
                         <td>
-                            <strong class="text-dark">{{ item.cliente.razon_social if item.cliente else 'Consumidor Final / Sin Asignar' }}</strong><br>
+                            <strong class="text-dark">{{ nombre_cli }}</strong><br>
                             <small class="text-muted">
                                 CUIT: {{ item.cliente.cuit if item.cliente and item.cliente.cuit else 'S/C' }} | 
                                 Tel: {{ item.cliente.telefono if item.cliente and item.cliente.telefono else 'S/D' }}
@@ -78,11 +159,7 @@
                             <span class="badge bg-dark">REMITO #{{ item.venta.id }}</span>
                         </td>
                         <td>
-                            {% if item.venta.fecha %}
-                                {{ item.venta.fecha.strftime('%d/%m/%Y') if item.venta.fecha.strftime is defined else item.venta.fecha }}
-                            {% else %}
-                                S/F
-                            {% endif %}
+                            {{ fecha_txt }}
                         </td>
                         <td class="text-center">
                             {% if filtro == 'vencidas' %}
@@ -101,9 +178,49 @@
                         <td class="text-end fw-bold text-dark fs-5">${{ "{:,.2f}".format(item.saldo or 0) }}</td>
                         <td class="text-center">
                             {% if item.cliente %}
-                                <a href="{{ url_for('admin.detalle_cta_cte', cliente_id=item.cliente.id) }}" class="btn btn-sm btn-dark fw-bold shadow-sm">
-                                    <i class="bi bi-cash-coin"></i> COBRAR
-                                </a>
+                                <div class="d-inline-flex gap-1 justify-content-center flex-wrap">
+                                    <a href="{{ url_for('admin.detalle_cta_cte', cliente_id=item.cliente.id) }}" class="btn btn-sm btn-dark fw-bold shadow-sm">
+                                        <i class="bi bi-cash-coin"></i> COBRAR
+                                    </a>
+
+                                    {% if item.cliente.telefono %}
+                                        {% set tel_limpio = item.cliente.telefono|replace('+', '')|replace(' ', '')|replace('-', '')|replace('(', '')|replace(')', '') %}
+                                        {% if filtro == 'vencidas' %}
+                                            {% set msg_wsp = "*VACAN RADIADORES* - Aviso de Deuda\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "Hola *" ~ item.cliente.razon_social ~ "*,\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "Le recordamos que registra un comprobante con plazo vencido:\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "• Comprobante: *REMITO #" ~ item.venta.id ~ "*\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "• Fecha de emisión: " ~ fecha_txt ~ "\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "• Días de mora: *" ~ item.dias_excedidos ~ " días*\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "• Importe total: $" ~ "{:,.2f}".format(item.venta.total or 0) ~ "\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "💰 *SALDO PENDIENTE: $" ~ "{:,.2f}".format(item.saldo or 0) ~ "*\n\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "Por favor, comuníquese para regularizar el pago o envíenos el comprobante si ya fue abonado. ¡Muchas gracias!" %}
+                                        {% else %}
+                                            {% set msg_wsp = "*VACAN RADIADORES* - Recordatorio de Vencimiento\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "Hola *" ~ item.cliente.razon_social ~ "*,\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "Le recordamos que tiene un comprobante próximo a vencer:\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "• Comprobante: *REMITO #" ~ item.venta.id ~ "*\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "• Fecha de emisión: " ~ fecha_txt ~ "\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "• Vence en: *" ~ item.dias_restantes ~ " días*\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "• Importe total: $" ~ "{:,.2f}".format(item.venta.total or 0) ~ "\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "💰 *SALDO PENDIENTE: $" ~ "{:,.2f}".format(item.saldo or 0) ~ "*\n\n" %}
+                                            {% set msg_wsp = msg_wsp ~ "Ante cualquier consulta quedamos a su disposición. ¡Muchas gracias!" %}
+                                        {% endif %}
+                                        <a href="https://wa.me/{{ tel_limpio }}?text={{ msg_wsp|urlencode }}"
+                                           target="_blank"
+                                           rel="noopener"
+                                           class="btn btn-sm btn-success fw-bold shadow-sm"
+                                           title="Enviar aviso de deuda por WhatsApp">
+                                            <i class="bi bi-whatsapp"></i> AVISAR
+                                        </a>
+                                    {% else %}
+                                        <a href="{{ url_for('admin.detalle_cta_cte', cliente_id=item.cliente.id) }}"
+                                           class="btn btn-sm btn-outline-secondary"
+                                           title="Sin teléfono registrado (clic para cargar en ficha del cliente)">
+                                            <i class="bi bi-whatsapp"></i> S/Tel
+                                        </a>
+                                    {% endif %}
+                                </div>
                             {% else %}
                                 <span class="badge bg-secondary">Sin Cuenta</span>
                             {% endif %}
@@ -117,6 +234,11 @@
                         </td>
                     </tr>
                     {% endfor %}
+                    <tr id="emptyFilterMoraRow" style="display: none;">
+                        <td colspan="7" class="text-center py-5 text-muted">
+                            No hay comprobantes que coincidan con la búsqueda ingresada.
+                        </td>
+                    </tr>
                 </tbody>
             </table>
         </div>
@@ -124,29 +246,125 @@
 </div>
 
 <script>
-// --- LÓGICA DE BÚSQUEDA INTELIGENTE PARA MOROSIDAD ---
-document.getElementById('moraSearch').addEventListener('input', function(e) {
-    const term = e.target.value.toLowerCase().trim().replace(/-/g, ""); // Limpiamos guiones para CUIT
-    const words = term.split(" "); 
-    const rows = document.querySelectorAll('.mora-row');
+const moraSearchEl = document.getElementById('moraSearch');
+const ordenMoraEl = document.getElementById('ordenMora');
+const tableMoraBodyEl = document.getElementById('tableMora');
+
+function actualizarFlechasOrdenMora(orden) {
+    const mapa = {
+        'cliente_asc':      { col: 'cliente',     dir: 'asc' },
+        'cliente_desc':     { col: 'cliente',     dir: 'desc' },
+        'comprobante_asc':  { col: 'comprobante', dir: 'asc' },
+        'comprobante_desc': { col: 'comprobante', dir: 'desc' },
+        'fecha_asc':        { col: 'fecha',       dir: 'asc' },
+        'fecha_desc':       { col: 'fecha',       dir: 'desc' },
+        'dias_asc':         { col: 'dias',        dir: 'asc' },
+        'dias_desc':        { col: 'dias',        dir: 'desc' },
+        'total_asc':        { col: 'total',       dir: 'asc' },
+        'total_desc':       { col: 'total',       dir: 'desc' },
+        'saldo_asc':        { col: 'saldo',       dir: 'asc' },
+        'saldo_desc':       { col: 'saldo',       dir: 'desc' }
+    };
+    const activo = mapa[orden] || { col: 'cliente', dir: 'asc' };
+
+    document.querySelectorAll('#tableMorosidad thead .sortable-th').forEach(th => {
+        th.classList.remove('sort-asc', 'sort-desc', 'th-sort-active');
+        if (th.dataset.col === activo.col) {
+            th.classList.add('th-sort-active', activo.dir === 'asc' ? 'sort-asc' : 'sort-desc');
+        }
+    });
+}
+
+function aplicarFiltroYOrdenMora() {
+    const term = moraSearchEl.value.toLowerCase().trim().replace(/-/g, "");
+    const words = term ? term.split(/\s+/) : [];
+    const orden = ordenMoraEl.value;
+
+    actualizarFlechasOrdenMora(orden);
+
+    const rows = Array.from(document.querySelectorAll('#tableMora .mora-row'));
+
+    // 1. Ordenar filas por el concepto seleccionado
+    rows.sort((a, b) => {
+        const cliA = a.getAttribute('data-cliente') || '';
+        const cliB = b.getAttribute('data-cliente') || '';
+        const compA = parseInt(a.getAttribute('data-comprobante'), 10) || 0;
+        const compB = parseInt(b.getAttribute('data-comprobante'), 10) || 0;
+        const fecA = parseInt(a.getAttribute('data-fecha'), 10) || 0;
+        const fecB = parseInt(b.getAttribute('data-fecha'), 10) || 0;
+        const diasA = parseInt(a.getAttribute('data-dias'), 10) || 0;
+        const diasB = parseInt(b.getAttribute('data-dias'), 10) || 0;
+        const totA = parseFloat(a.getAttribute('data-total')) || 0;
+        const totB = parseFloat(b.getAttribute('data-total')) || 0;
+        const salA = parseFloat(a.getAttribute('data-saldo')) || 0;
+        const salB = parseFloat(b.getAttribute('data-saldo')) || 0;
+
+        if (orden === 'cliente_desc')     return cliB.localeCompare(cliA, 'es') || diasB - diasA;
+        if (orden === 'comprobante_asc')  return compA - compB;
+        if (orden === 'comprobante_desc') return compB - compA;
+        if (orden === 'fecha_asc')        return fecA - fecB || cliA.localeCompare(cliB, 'es');
+        if (orden === 'fecha_desc')       return fecB - fecA || cliA.localeCompare(cliB, 'es');
+        if (orden === 'dias_asc')         return diasA - diasB || salB - salA;
+        if (orden === 'dias_desc')        return diasB - diasA || salB - salA;
+        if (orden === 'total_asc')        return totA - totB || cliA.localeCompare(cliB, 'es');
+        if (orden === 'total_desc')       return totB - totA || cliA.localeCompare(cliB, 'es');
+        if (orden === 'saldo_asc')        return salA - salB || cliA.localeCompare(cliB, 'es');
+        if (orden === 'saldo_desc')       return salB - salA || cliA.localeCompare(cliB, 'es');
+        return cliA.localeCompare(cliB, 'es') || diasB - diasA;
+    });
+
+    const emptyRow = document.getElementById('emptyFilterMoraRow');
+    rows.forEach(row => tableMoraBodyEl.insertBefore(row, emptyRow));
+
+    // 2. Filtrar filas y recalcular contadores visibles
     let visibleCount = 0;
+    let totalDeudaVisible = 0;
 
     rows.forEach(row => {
         const info = row.getAttribute('data-info') || '';
-        // El registro debe coincidir con todas las palabras ingresadas (Fuzzy search)
+        const saldo = parseFloat(row.getAttribute('data-saldo')) || 0;
         const match = words.every(word => info.includes(word));
 
         if (match) {
             row.style.display = '';
             visibleCount++;
+            totalDeudaVisible += saldo;
         } else {
             row.style.display = 'none';
         }
     });
 
-    // Actualizamos el contador dinámico de facturas visibles
     document.getElementById('countMora').innerText = visibleCount;
-});
+    document.getElementById('totalDeudaMora').innerText = '$' + totalDeudaVisible.toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+
+    if (emptyRow) {
+        emptyRow.style.display = (rows.length > 0 && visibleCount === 0) ? '' : 'none';
+    }
+}
+
+function ordenarPorColumnaMora(col) {
+    const actual = ordenMoraEl.value;
+    const defaultsDesc = new Set(['dias', 'saldo', 'total', 'fecha', 'comprobante']);
+    const ascVal = col + '_asc';
+    const descVal = col + '_desc';
+
+    if (actual === ascVal) {
+        ordenMoraEl.value = descVal;
+    } else if (actual === descVal) {
+        ordenMoraEl.value = ascVal;
+    } else {
+        ordenMoraEl.value = defaultsDesc.has(col) ? descVal : ascVal;
+    }
+    aplicarFiltroYOrdenMora();
+}
+
+moraSearchEl.addEventListener('input', aplicarFiltroYOrdenMora);
+ordenMoraEl.addEventListener('change', aplicarFiltroYOrdenMora);
+
+document.addEventListener('DOMContentLoaded', aplicarFiltroYOrdenMora);
 </script>
 
 <style>
@@ -154,5 +372,43 @@ document.getElementById('moraSearch').addEventListener('input', function(e) {
     #moraSearch:focus { border-color: var(--vacan-pink); box-shadow: 0 0 12px rgba(255, 0, 127, 0.2); }
     .table-danger { background-color: rgba(220, 53, 69, 0.1) !important; }
     .table-warning { background-color: rgba(255, 193, 7, 0.1) !important; }
+
+    .sortable-th {
+        cursor: pointer;
+        user-select: none;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+        white-space: nowrap;
+        border-bottom: 2px solid transparent !important;
+    }
+    .sortable-th:hover {
+        background-color: #2b3035 !important;
+    }
+    .sortable-th.th-sort-active {
+        border-bottom: 2px solid var(--vacan-pink) !important;
+        color: #ffffff !important;
+    }
+    .th-sort-content {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+    }
+    .sort-arrows {
+        display: inline-flex;
+        flex-direction: column;
+        line-height: 0.55;
+        font-size: 0.58rem;
+        vertical-align: middle;
+    }
+    .sort-arrows .arrow-up,
+    .sort-arrows .arrow-down {
+        color: rgba(255, 255, 255, 0.35);
+        transition: color 0.15s ease, transform 0.15s ease;
+    }
+    .sortable-th.sort-asc .sort-arrows .arrow-up,
+    .sortable-th.sort-desc .sort-arrows .arrow-down {
+        color: var(--vacan-pink);
+        transform: scale(1.15);
+    }
 </style>
 {% endblock %}

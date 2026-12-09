@@ -1,10 +1,30 @@
 {% extends 'base.html' %}
 
 {% block content %}
-<div class="row mb-4">
-    <div class="col-12">
-        <h2 class="fw-bold"><span class="text-pink">Agenda</span> Comercial y Fiscal</h2>
-        <p class="text-muted">Gestión de datos impositivos, edición y estado de contactos de Vacan Radiadores.</p>
+<div class="row mb-3 align-items-center g-3">
+    <div class="col-md-6">
+        <h2 class="fw-bold mb-1"><span class="text-pink">Agenda</span> Comercial y Fiscal</h2>
+        <p class="text-muted mb-0">Gestión de datos impositivos, edición y estado de contactos de Vacan Radiadores.</p>
+    </div>
+
+    <!-- BUSCADOR POR RAZÓN SOCIAL, NOMBRE O CUIT -->
+    <div class="col-md-6">
+        <div class="input-group input-group-lg shadow-sm">
+            <span class="input-group-text bg-white border-dark">
+                <i class="bi bi-search text-pink"></i>
+            </span>
+            <input type="text"
+                   id="padronSearch"
+                   class="form-control border-dark"
+                   placeholder="Buscar por Razón Social, Nombre o CUIT...">
+            <button type="button"
+                    class="btn btn-outline-dark"
+                    id="btnLimpiarPadron"
+                    title="Limpiar búsqueda"
+                    style="display: none;">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
     </div>
 </div>
 
@@ -13,11 +33,13 @@
     <li class="nav-item" role="presentation">
         <button class="nav-link active fw-bold" id="clientes-tab" data-bs-toggle="tab" data-bs-target="#clientes" type="button" role="tab">
             <i class="bi bi-people"></i> CLIENTES
+            <span class="badge bg-dark ms-1" id="countClientes">{{ clientes|length }}</span>
         </button>
     </li>
     <li class="nav-item" role="presentation">
         <button class="nav-link fw-bold" id="proveedores-tab" data-bs-toggle="tab" data-bs-target="#proveedores" type="button" role="tab">
             <i class="bi bi-truck"></i> PROVEEDORES
+            <span class="badge bg-dark ms-1" id="countProveedores">{{ proveedores|length }}</span>
         </button>
     </li>
 </ul>
@@ -45,9 +67,10 @@
                             <th class="text-end px-4">Acciones</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="tbodyClientesPadron">
                         {% for c in clientes %}
-                        <tr class="{{ 'bg-light text-muted' if not c.activo }}">
+                        <tr class="contacto-cli-row {{ 'bg-light text-muted' if not c.activo }}"
+                            data-search="{{ (c.razon_social or '')|lower }} {{ (c.cuit or '')|replace('-', '')|lower }}">
                             <td><strong class="{{ 'text-decoration-line-through' if not c.activo }}">{{ c.razon_social }}</strong></td>
                             <td>{{ c.cuit or 'S/D' }}</td>
                             <td><span class="badge bg-light text-dark border">{{ c.condicion_iva }}</span></td>
@@ -68,7 +91,16 @@
                                 </div>
                             </td>
                         </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-4">No hay clientes registrados en el padrón.</td>
+                        </tr>
                         {% endfor %}
+                        <tr id="emptyClientesRow" style="display: none;">
+                            <td colspan="5" class="text-center text-muted py-4">
+                                No se encontraron clientes con esa Razón Social, Nombre o CUIT.
+                            </td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -94,14 +126,15 @@
                             <th class="text-end px-4">Acciones</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="tbodyProveedoresPadron">
                         {% for p in proveedores %}
-                        <tr class="{{ 'bg-light text-muted' if not p.activo }}">
+                        <tr class="contacto-prov-row {{ 'bg-light text-muted' if not p.activo }}"
+                            data-search="{{ (p.razon_social or '')|lower }} {{ (p.cuit or '')|replace('-', '')|lower }}">
                             <td><strong class="{{ 'text-decoration-line-through' if not p.activo }}">{{ p.razon_social }}</strong></td>
                             <td>{{ p.cuit or 'S/D' }}</td>
                             <td>
                                 <span class="badge {{ 'bg-success' if p.activo else 'bg-danger' }}">
-                                    {{ 'ACTIVO' if p.activo else 'INACTIVO' }}
+                                    {{ 'ACTIVO' if p.activo else 'INACTIVE' if False else 'INACTIVO' }}
                                 </span>
                             </td>
                             <td class="text-end px-4">
@@ -116,7 +149,16 @@
                                 </div>
                             </td>
                         </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="4" class="text-center text-muted py-4">No hay proveedores registrados en el padrón.</td>
+                        </tr>
                         {% endfor %}
+                        <tr id="emptyProveedoresRow" style="display: none;">
+                            <td colspan="4" class="text-center text-muted py-4">
+                                No se encontraron proveedores con esa Razón Social, Nombre o CUIT.
+                            </td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -241,10 +283,58 @@
     </div>
 </div>
 
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const inputPadron = document.getElementById('padronSearch');
+    const btnLimpiarPadron = document.getElementById('btnLimpiarPadron');
+    const cliRows = Array.from(document.querySelectorAll('.contacto-cli-row'));
+    const provRows = Array.from(document.querySelectorAll('.contacto-prov-row'));
+    const countCliEl = document.getElementById('countClientes');
+    const countProvEl = document.getElementById('countProveedores');
+    const emptyCliRow = document.getElementById('emptyClientesRow');
+    const emptyProvRow = document.getElementById('emptyProveedoresRow');
+
+    function filtrarGrupo(rows, emptyRow, words) {
+        let visibles = 0;
+        rows.forEach(row => {
+            const info = row.getAttribute('data-search') || '';
+            const match = words.every(w => info.includes(w));
+            row.style.display = match ? '' : 'none';
+            if (match) visibles++;
+        });
+        if (emptyRow) {
+            emptyRow.style.display = (rows.length > 0 && visibles === 0) ? '' : 'none';
+        }
+        return visibles;
+    }
+
+    function aplicarFiltroPadron() {
+        const raw = (inputPadron.value || '').toLowerCase().trim().replace(/-/g, '');
+        const words = raw ? raw.split(/\s+/).filter(Boolean) : [];
+
+        btnLimpiarPadron.style.display = inputPadron.value.trim() ? '' : 'none';
+
+        const visCli = filtrarGrupo(cliRows, emptyCliRow, words);
+        const visProv = filtrarGrupo(provRows, emptyProvRow, words);
+
+        if (countCliEl) countCliEl.textContent = visCli;
+        if (countProvEl) countProvEl.textContent = visProv;
+    }
+
+    inputPadron.addEventListener('input', aplicarFiltroPadron);
+    btnLimpiarPadron.addEventListener('click', function () {
+        inputPadron.value = '';
+        aplicarFiltroPadron();
+        inputPadron.focus();
+    });
+});
+</script>
+
 <style>
     .nav-tabs .nav-link { color: #666; border: none; border-bottom: 3px solid transparent; transition: 0.3s; }
     .nav-tabs .nav-link.active { color: var(--vacan-pink) !important; border-bottom: 3px solid var(--vacan-pink) !important; background: transparent; }
     .table-dark { background-color: var(--vacan-blue) !important; }
+    #padronSearch:focus { border-color: var(--vacan-pink); box-shadow: 0 0 10px rgba(255, 0, 127, 0.2); }
     
     /* Solución Definitiva Transparencia y Posición */
     .modal-content {

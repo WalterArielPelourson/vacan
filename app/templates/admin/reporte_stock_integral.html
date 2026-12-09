@@ -391,8 +391,8 @@
                     <label>Buscar SKU/Nombre</label>
                     <input type="text" name="q" value="{{ q }}" placeholder="SKU o nombre..." class="form-control">
                 </div>
-                <button type="submit" class="btn btn-sm btn-primary fw-bold align-self-end" style="height: 27px; padding: 0 7px;" title="Aplicar Filtros">🔍</button>
-                <a href="{{ url_for('admin.reporte_stock_integral') }}" class="btn btn-sm btn-outline-light align-self-end" style="height: 27px; padding: 2px 6px;" title="Limpiar Filtros">↺</a>
+                 <button type="submit" class="btn btn-sm btn-primary fw-bold" style="display: flex; align-items: center; justify-content: center; width: 24px; height: 18px; padding: 0; font-size: 0.65rem; line-height: 1;" title="Aplicar Filtros">🔍</button>
+                    <a href="{{ url_for('admin.reporte_stock_integral') }}" class="btn btn-sm btn-outline-light" style="display: flex; align-items: center; justify-content: center; width: 24px; height: 18px; padding: 0; font-size: 0.7rem; line-height: 1;" title="Limpiar Filtros">↺</a>
             </div>
         </div>
     </form>

@@ -59,9 +59,12 @@
                 <select id="ordenProv" class="form-select form-select-sm bg-secondary bg-opacity-25 text-white border-secondary">
                     <option value="razon_asc" class="bg-dark text-white" selected>Proveedor (A - Z)</option>
                     <option value="razon_desc" class="bg-dark text-white">Proveedor (Z - A)</option>
+                    <option value="cuit_asc" class="bg-dark text-white">CUIT (Ascendente)</option>
+                    <option value="cuit_desc" class="bg-dark text-white">CUIT (Descendente)</option>
+                    <option value="estado_desc" class="bg-dark text-white">Estado (A Pagar primero)</option>
+                    <option value="estado_asc" class="bg-dark text-white">Estado (A Favor / Al Día primero)</option>
                     <option value="saldo_desc" class="bg-dark text-white">Mayor Deuda primero</option>
                     <option value="saldo_asc" class="bg-dark text-white">Menor Saldo / A Favor primero</option>
-                    <option value="cuit_asc" class="bg-dark text-white">CUIT</option>
                 </select>
             </div>
 
@@ -116,39 +119,84 @@
 <div class="card shadow border-0">
     <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center">
         <span>DETALLE POR PROVEEDOR</span>
-        <small class="text-white-50 fw-normal">Tip: Hacé clic en los encabezados para ordenar</small>
+        <small class="text-white-50 fw-normal">Tip: Hacé clic en las flechas de cada columna para ordenar</small>
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0" id="tableProv">
-                <thead class="table-light">
+                <thead class="table-dark">
                     <tr>
-                        <th class="sortable-th" onclick="ordenarPorColumnaProv('razon')">
-                            Proveedor <i class="bi bi-arrow-down-up small text-muted ms-1"></i>
+                        <th class="sortable-th" data-col="razon" onclick="ordenarPorColumnaProv('razon')" title="Ordenar por Proveedor">
+                            <span class="th-sort-content">
+                                <span>Proveedor</span>
+                                <span class="sort-arrows">
+                                    <i class="bi bi-caret-up-fill arrow-up"></i>
+                                    <i class="bi bi-caret-down-fill arrow-down"></i>
+                                </span>
+                            </span>
                         </th>
-                        <th class="sortable-th" onclick="ordenarPorColumnaProv('cuit')">
-                            CUIT <i class="bi bi-arrow-down-up small text-muted ms-1"></i>
+                        <th class="sortable-th" data-col="cuit" onclick="ordenarPorColumnaProv('cuit')" title="Ordenar por CUIT">
+                            <span class="th-sort-content">
+                                <span>CUIT</span>
+                                <span class="sort-arrows">
+                                    <i class="bi bi-caret-up-fill arrow-up"></i>
+                                    <i class="bi bi-caret-down-fill arrow-down"></i>
+                                </span>
+                            </span>
                         </th>
-                        <th class="text-end sortable-th" onclick="ordenarPorColumnaProv('saldo')">
-                            Saldo a Pagar <i class="bi bi-arrow-down-up small text-muted ms-1"></i>
+                        <th class="text-center sortable-th" data-col="estado" onclick="ordenarPorColumnaProv('estado')" title="Ordenar por Estado">
+                            <span class="th-sort-content justify-content-center">
+                                <span>Estado</span>
+                                <span class="sort-arrows">
+                                    <i class="bi bi-caret-up-fill arrow-up"></i>
+                                    <i class="bi bi-caret-down-fill arrow-down"></i>
+                                </span>
+                            </span>
+                        </th>
+                        <th class="text-end sortable-th" data-col="saldo" onclick="ordenarPorColumnaProv('saldo')" title="Ordenar por Saldo a Pagar">
+                            <span class="th-sort-content justify-content-end">
+                                <span>Saldo a Pagar</span>
+                                <span class="sort-arrows">
+                                    <i class="bi bi-caret-up-fill arrow-up"></i>
+                                    <i class="bi bi-caret-down-fill arrow-down"></i>
+                                </span>
+                            </span>
                         </th>
                         <th class="text-center">Acción</th>
                     </tr>
                 </thead>
                 <tbody id="tableProvBody">
                     {% for p in proveedores %}
+                    {% set saldo_num = p.saldo or 0 %}
+                    {% if saldo_num > 0.009 %}
+                        {% set estado_rank = 3 %}
+                    {% elif saldo_num < -0.009 %}
+                        {% set estado_rank = 1 %}
+                    {% else %}
+                        {% set estado_rank = 2 %}
+                    {% endif %}
                     <tr class="prov-row"
                         data-info="{{ p.razon_social|lower }} {{ p.cuit|replace('-', '') if p.cuit else '' }}"
                         data-nombre="{{ p.razon_social|lower }}"
                         data-cuit="{{ (p.cuit or '')|replace('-', '')|lower }}"
-                        data-saldo="{{ '%.2f'|format(p.saldo or 0) }}">
+                        data-estado="{{ estado_rank }}"
+                        data-saldo="{{ '%.2f'|format(saldo_num) }}">
                         <td><strong>{{ p.razon_social }}</strong></td>
                         <td><code class="text-dark">{{ p.cuit or 'S/D' }}</code></td>
+                        <td class="text-center">
+                            {% if saldo_num > 0.009 %}
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">A PAGAR</span>
+                            {% elif saldo_num < -0.009 %}
+                                <span class="badge bg-info-subtle text-info border border-info-subtle">A FAVOR</span>
+                            {% else %}
+                                <span class="badge bg-success-subtle text-success border border-success-subtle">AL DÍA</span>
+                            {% endif %}
+                        </td>
                         <td class="text-end fw-bold">
-                            {% if p.saldo > 0.009 %}
-                                <span class="text-danger">${{ "{:,.2f}".format(p.saldo) }}</span>
-                            {% elif p.saldo < -0.009 %}
-                                <span class="text-info">A FAVOR: ${{ "{:,.2f}".format(p.saldo|abs) }}</span>
+                            {% if saldo_num > 0.009 %}
+                                <span class="text-danger">${{ "{:,.2f}".format(saldo_num) }}</span>
+                            {% elif saldo_num < -0.009 %}
+                                <span class="text-info">A FAVOR: ${{ "{:,.2f}".format(saldo_num|abs) }}</span>
                             {% else %}
                                 <span class="text-success">$0.00 (Al día)</span>
                             {% endif %}
@@ -161,11 +209,11 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="4" class="text-center py-5 text-muted">No hay proveedores con saldos pendientes.</td>
+                        <td colspan="5" class="text-center py-5 text-muted">No hay proveedores con saldos pendientes.</td>
                     </tr>
                     {% endfor %}
                     <tr id="emptyFilterProvRow" style="display: none;">
-                        <td colspan="4" class="text-center py-5 text-muted">No hay proveedores que coincidan con el filtro seleccionado.</td>
+                        <td colspan="5" class="text-center py-5 text-muted">No hay proveedores que coincidan con el filtro seleccionado.</td>
                     </tr>
                 </tbody>
             </table>
@@ -236,27 +284,63 @@ const filtroSaldoProvEl = document.getElementById('filtroSaldoProv');
 const ordenProvEl = document.getElementById('ordenProv');
 const tableProvBodyEl = document.getElementById('tableProvBody');
 
+function actualizarFlechasOrdenProv(orden) {
+    const mapa = {
+        'razon_asc':   { col: 'razon',  dir: 'asc' },
+        'razon_desc':  { col: 'razon',  dir: 'desc' },
+        'cuit_asc':    { col: 'cuit',   dir: 'asc' },
+        'cuit_desc':   { col: 'cuit',   dir: 'desc' },
+        'estado_asc':  { col: 'estado', dir: 'asc' },
+        'estado_desc': { col: 'estado', dir: 'desc' },
+        'saldo_asc':   { col: 'saldo',  dir: 'asc' },
+        'saldo_desc':  { col: 'saldo',  dir: 'desc' }
+    };
+    const activo = mapa[orden] || { col: 'razon', dir: 'asc' };
+
+    document.querySelectorAll('#tableProv thead .sortable-th').forEach(th => {
+        th.classList.remove('sort-asc', 'sort-desc', 'th-sort-active');
+        if (th.dataset.col === activo.col) {
+            th.classList.add('th-sort-active', activo.dir === 'asc' ? 'sort-asc' : 'sort-desc');
+        }
+    });
+}
+
 function aplicarFiltrosYOrdenProv() {
     const term = provSearchEl.value.toLowerCase().trim().replace(/-/g, "");
     const words = term ? term.split(/\s+/) : [];
     const filtro = filtroSaldoProvEl.value;
     const orden = ordenProvEl.value;
 
+    actualizarFlechasOrdenProv(orden);
+
     const rows = Array.from(document.querySelectorAll('#tableProvBody .prov-row'));
 
-    // 1. Ordenar filas
+    // 1. Ordenar filas por concepto seleccionado
     rows.sort((a, b) => {
         const nomA = a.getAttribute('data-nombre') || '';
         const nomB = b.getAttribute('data-nombre') || '';
         const cuitA = a.getAttribute('data-cuit') || '';
         const cuitB = b.getAttribute('data-cuit') || '';
+        const estA = parseInt(a.getAttribute('data-estado'), 10) || 0;
+        const estB = parseInt(b.getAttribute('data-estado'), 10) || 0;
         const salA = parseFloat(a.getAttribute('data-saldo')) || 0;
         const salB = parseFloat(b.getAttribute('data-saldo')) || 0;
 
-        if (orden === 'saldo_desc') return salB - salA;
-        if (orden === 'saldo_asc') return salA - salB;
+        if (orden === 'saldo_desc') return salB - salA || nomA.localeCompare(nomB, 'es');
+        if (orden === 'saldo_asc')  return salA - salB || nomA.localeCompare(nomB, 'es');
         if (orden === 'razon_desc') return nomB.localeCompare(nomA, 'es');
-        if (orden === 'cuit_asc') return cuitA.localeCompare(cuitB, 'es');
+        if (orden === 'cuit_asc') {
+            if (!cuitA && cuitB) return 1;
+            if (cuitA && !cuitB) return -1;
+            return cuitA.localeCompare(cuitB, 'es', { numeric: true }) || nomA.localeCompare(nomB, 'es');
+        }
+        if (orden === 'cuit_desc') {
+            if (!cuitA && cuitB) return 1;
+            if (cuitA && !cuitB) return -1;
+            return cuitB.localeCompare(cuitA, 'es', { numeric: true }) || nomA.localeCompare(nomB, 'es');
+        }
+        if (orden === 'estado_desc') return estB - estA || salB - salA || nomA.localeCompare(nomB, 'es');
+        if (orden === 'estado_asc')  return estA - estB || salA - salB || nomA.localeCompare(nomB, 'es');
         return nomA.localeCompare(nomB, 'es');
     });
 
@@ -322,10 +406,12 @@ function ordenarPorColumnaProv(col) {
     const actual = ordenProvEl.value;
     if (col === 'razon') {
         ordenProvEl.value = (actual === 'razon_asc') ? 'razon_desc' : 'razon_asc';
+    } else if (col === 'cuit') {
+        ordenProvEl.value = (actual === 'cuit_asc') ? 'cuit_desc' : 'cuit_asc';
+    } else if (col === 'estado') {
+        ordenProvEl.value = (actual === 'estado_desc') ? 'estado_asc' : 'estado_desc';
     } else if (col === 'saldo') {
         ordenProvEl.value = (actual === 'saldo_desc') ? 'saldo_asc' : 'saldo_desc';
-    } else if (col === 'cuit') {
-        ordenProvEl.value = 'cuit_asc';
     }
     aplicarFiltrosYOrdenProv();
 }
@@ -363,7 +449,43 @@ function checkMedio(val, id) {
     .text-pink { color: var(--vacan-pink) !important; }
     .modal-content { background-color: #ffffff !important; opacity: 1 !important; border-radius: 15px; }
     #provSearch:focus { border-color: var(--vacan-pink); box-shadow: 0 0 10px rgba(255, 0, 127, 0.2); }
-    .sortable-th { cursor: pointer; user-select: none; transition: background-color 0.15s; }
-    .sortable-th:hover { background-color: #e9ecef !important; }
+
+    .sortable-th {
+        cursor: pointer;
+        user-select: none;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+        white-space: nowrap;
+        border-bottom: 2px solid transparent !important;
+    }
+    .sortable-th:hover {
+        background-color: #2b3035 !important;
+    }
+    .sortable-th.th-sort-active {
+        border-bottom: 2px solid var(--vacan-pink) !important;
+        color: #ffffff !important;
+    }
+    .th-sort-content {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+    }
+    .sort-arrows {
+        display: inline-flex;
+        flex-direction: column;
+        line-height: 0.55;
+        font-size: 0.58rem;
+        vertical-align: middle;
+    }
+    .sort-arrows .arrow-up,
+    .sort-arrows .arrow-down {
+        color: rgba(255, 255, 255, 0.35);
+        transition: color 0.15s ease, transform 0.15s ease;
+    }
+    .sortable-th.sort-asc .sort-arrows .arrow-up,
+    .sortable-th.sort-desc .sort-arrows .arrow-down {
+        color: var(--vacan-pink);
+        transform: scale(1.15);
+    }
 </style>
 {% endblock %}

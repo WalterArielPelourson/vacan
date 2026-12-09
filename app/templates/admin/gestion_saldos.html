@@ -1,405 +1,604 @@
 {% extends 'base.html' %}
+
 {% block content %}
-<div class="row mb-4">
+<div class="row mb-4 align-items-center">
     <div class="col-md-8">
-        <h2 class="fw-bold"><i class="bi bi-pencil-square text-pink"></i> Gestión de <span class="text-pink">Saldos Manuales</span></h2>
-        <p class="text-muted">Cargue saldos iniciales, trabajos realizados o ajustes de cuenta corriente.</p>
+        <h2 class="fw-bold mb-1">
+            <i class="bi bi-sliders text-pink"></i> Gestión de <span class="text-pink">Saldos y Ajustes</span>
+        </h2>
+        <p class="text-muted mb-0">
+            Registrá ajustes manuales y descontá total o parcialmente facturas pendientes de Clientes o Proveedores.
+        </p>
     </div>
 </div>
 
-<div class="row">
-    <div class="col-md-7 mx-auto">
-        <div class="card shadow-lg border-0">
-            <div class="card-header bg-dark text-white p-3 rounded-top">
-                <h5 class="mb-0 fw-bold small text-uppercase">Registrar Ajuste / Trabajo</h5>
-            </div>
-            <div class="card-body p-4 bg-white text-dark">
-                <form method="POST" id="formGestionSaldo" novalidate>
-                    <div class="row g-3">
-                        <!-- TIPO DE CUENTA -->
-                        <div class="col-md-6">
-                            <label class="fw-bold small text-muted">TIPO DE CUENTA</label>
-                            <select name="tipo_entidad" id="tipo_entidad" class="form-select border-dark" onchange="switchEntidad(this.value)">
-                                <option value="CLIENTE">CLIENTE (Cuenta Corriente)</option>
-                                <option value="PROVEEDOR">PROVEEDOR (Cuenta a Pagar)</option>
-                            </select>
+<form id="formGestionSaldos" action="{{ url_for('admin.gestion_saldos_manual') }}" method="POST">
+    <input type="hidden" name="imputaciones_json" id="imputaciones_json" value="[]">
+
+    <div class="row g-4">
+        <!-- COLUMNA IZQUIERDA: DATOS DEL AJUSTE -->
+        <div class="col-lg-5">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-dark text-white fw-bold">
+                    1. DATOS DEL AJUSTE
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-uppercase">Tipo de Entidad</label>
+                        <div class="btn-group w-100" role="group">
+                            <input type="radio" class="btn-check" name="tipo_entidad" id="tipoCliente" value="CLIENTE" checked>
+                            <label class="btn btn-outline-dark fw-bold" for="tipoCliente">
+                                <i class="bi bi-person-fill me-1"></i> CLIENTE
+                            </label>
+
+                            <input type="radio" class="btn-check" name="tipo_entidad" id="tipoProveedor" value="PROVEEDOR">
+                            <label class="btn btn-outline-dark fw-bold" for="tipoProveedor">
+                                <i class="bi bi-truck me-1"></i> PROVEEDOR
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- BUSCADOR TIPEABLE DE CLIENTE / PROVEEDOR POR NOMBRE O CUIT -->
+                    <div class="mb-3 position-relative">
+                        <label class="form-label small fw-bold text-uppercase" id="lblEntidad">Buscar Cliente (Nombre o CUIT)</label>
+
+                        <div class="input-group" id="wrapperBusquedaEntidad">
+                            <span class="input-group-text bg-white border-dark">
+                                <i class="bi bi-search text-pink"></i>
+                            </span>
+                            <input type="text"
+                                   id="buscarEntidadInput"
+                                   class="form-control border-dark"
+                                   placeholder="Escriba nombre, razón social o CUIT..."
+                                   autocomplete="off">
+                        </div>
+                        <div id="errorEntidadMsg" class="text-danger small mt-1 d-none">
+                            Debe seleccionar un Cliente o Proveedor de la lista de coincidencias.
                         </div>
 
-                        <!-- SUCURSAL -->
-                        <div class="col-md-6">
-                            <label class="fw-bold small text-muted">SUCURSAL DONDE IMPACTA</label>
-                            <select name="sucursal_id" class="form-select border-dark" required>
-                                {% for s in sucursales %}<option value="{{ s.id }}">{{ s.nombre }}</option>{% endfor %}
-                            </select>
+                        <!-- SUGERENCIAS FLOTANTES -->
+                        <div id="sugerenciasEntidad"
+                             class="list-group shadow-lg position-absolute w-100 d-none"
+                             style="z-index: 1055; max-height: 240px; overflow-y: auto;">
                         </div>
 
-                        <!-- BUSCADOR CONTACTO TIPEANDO NOMBRE -->
-                        <div class="col-12">
-                            <div class="d-flex justify-content-between align-items-end mb-1">
-                                <label for="buscar_entidad" class="fw-bold small text-muted">SELECCIONAR PERSONA / EMPRESA</label>
-                                <button type="button" class="btn btn-sm p-0 text-pink fw-bold text-decoration-none" data-bs-toggle="modal" data-bs-target="#modalAltaRapida">
-                                    + CREAR CONTACTO NUEVO
+                        <!-- TARJETA DE ENTIDAD SELECCIONADA -->
+                        <div id="entidadSeleccionadaDisplay" class="p-2 border rounded border-pink bg-light d-none shadow-sm mt-1">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <strong id="dispEntidadNombre" class="d-block text-pink text-uppercase" style="font-size: 0.9rem;"></strong>
+                                    <small id="dispEntidadCuit" class="text-muted fw-bold"></small>
+                                </div>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-danger border-0"
+                                        id="btnQuitarEntidad"
+                                        title="Cambiar persona">
+                                    <i class="bi bi-x-circle-fill fs-5"></i>
                                 </button>
                             </div>
-
-                            <input type="hidden" name="entidad_id" id="entidad_id" value="">
-
-                            <div class="position-relative" id="entidad_autocomplete_wrapper">
-                                <div class="input-group">
-                                    <span class="input-group-text bg-dark text-white border-dark">
-                                        <i class="bi bi-search"></i>
-                                    </span>
-                                    <input type="text"
-                                           id="buscar_entidad"
-                                           class="form-control border-dark"
-                                           placeholder="Escribí el nombre, razón social o CUIT del cliente..."
-                                           autocomplete="off">
-                                    <button type="button"
-                                            id="btn_limpiar_entidad"
-                                            class="btn btn-outline-dark d-none"
-                                            title="Limpiar selección"
-                                            onclick="limpiarSeleccionEntidad()">
-                                        <i class="bi bi-x-lg"></i>
-                                    </button>
-                                </div>
-
-                                <!-- LISTA FLOTANTE DE COINCIDENCIAS -->
-                                <div id="lista_sugerencias_entidad"
-                                     class="list-group shadow-lg border border-dark position-absolute w-100 d-none"
-                                     style="z-index: 1055; max-height: 250px; overflow-y: auto; top: 100%; left: 0;">
-                                </div>
-                            </div>
-
-                            <div id="feedback_entidad" class="x-small mt-1 text-muted">
-                                <i class="bi bi-keyboard"></i> Comenzá a escribir el nombre o CUIT y elegí una opción de la lista.
-                            </div>
                         </div>
 
-                        <!-- MOTIVO -->
-                        <div class="col-md-6">
-                            <label class="fw-bold small text-muted">TIPO DE OPERACIÓN</label>
-                            <select name="motivo" class="form-select border-dark">
-                                <option value="SALDO INICIAL">SALDO INICIAL (MIGRACIÓN)</option>
-                                <option value="TRABAJO REALIZADO">TRABAJO REALIZADO (MANO DE OBRA)</option>
-                                <option value="AJUSTE DE CUENTA">AJUSTE / BONIFICACIÓN</option>
-                            </select>
-                        </div>
-
-                        <!-- MONTO -->
-                        <div class="col-md-6">
-                            <label class="fw-bold small text-muted">MONTO ($)</label>
-                            <input type="number" step="0.01" name="monto" id="monto_ajuste" class="form-control border-primary fw-bold" placeholder="0.00" required>
-                            <div class="x-small text-muted mt-1">
-                                <i class="bi bi-info-circle"></i> (+) Suma Deuda | (-) Saldo a favor
-                            </div>
-                        </div>
-
-                        <!-- OBSERVACIONES -->
-                        <div class="col-12">
-                            <label class="fw-bold small text-muted">DETALLE / OBSERVACIONES</label>
-                            <textarea name="observaciones" id="obs_ajuste" rows="3" class="form-control border-dark" placeholder="Describa el trabajo realizado o el por qué del ajuste..." required></textarea>
-                        </div>
+                        <input type="hidden" name="entidad_id" id="entidad_id" value="">
                     </div>
 
-                    <button type="submit" class="btn btn-dark w-100 fw-bold py-2 mt-4 shadow">
-                        <i class="bi bi-save-fill"></i> REGISTRAR MOVIMIENTO EN VACAN
-                    </button>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- MODAL ALTA RÁPIDA -->
-<div class="modal fade" id="modalAltaRapida" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered text-dark">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-pink text-white">
-                <h5 class="modal-title fw-bold">Alta Rápida de Contacto</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <form id="form_alta_rapida">
                     <div class="mb-3">
-                        <label class="small fw-bold">Razón Social / Nombre Completo</label>
-                        <input type="text" id="pop_nombre" class="form-control border-dark text-uppercase" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="small fw-bold">CUIT / DNI</label>
-                        <input type="text" id="pop_cuit" class="form-control border-dark" placeholder="Sin guiones" required>
-                    </div>
-                    <div class="mb-4">
-                        <label class="small fw-bold">Categoría</label>
-                        <select id="pop_tipo" class="form-select border-dark">
-                            <option value="CLIENTE">CLIENTE</option>
-                            <option value="PROVEEDOR">PROVEEDOR</option>
+                        <label class="form-label small fw-bold text-uppercase">Sucursal</label>
+                        <select name="sucursal_id" id="sucursal_id" class="form-select border-dark" required>
+                            {% for s in sucursales %}
+                            <option value="{{ s.id }}">{{ s.nombre }}</option>
+                            {% endfor %}
                         </select>
                     </div>
-                    <button type="button" class="btn btn-dark w-100 fw-bold" onclick="ejecutarAlta()">GUARDAR Y RECARGAR</button>
-                </form>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-uppercase">Tipo de Ajuste</label>
+                        <select name="sentido" id="sentido" class="form-select border-dark fw-bold">
+                            <option value="DESCONTAR" selected>Descontar / Cancelar Facturas Pendientes (-)</option>
+                            <option value="SUMAR">Sumar Deuda / Saldo Inicial (+)</option>
+                        </select>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-uppercase">Motivo</label>
+                            <select name="motivo" class="form-select border-dark" required>
+                                <option value="AJUSTE">AJUSTE</option>
+                                <option value="BONIFICACION">BONIFICACIÓN / DESCUENTO</option>
+                                <option value="COMPENSACION">COMPENSACIÓN</option>
+                                <option value="SALDO INICIAL">SALDO INICIAL</option>
+                                <option value="TRABAJO REALIZADO">TRABAJO REALIZADO</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-uppercase">Monto Total ($)</label>
+                            <input type="number" step="0.01" min="0.01" name="monto" id="montoTotalAjuste"
+                                   class="form-control border-dark fw-bold text-end" placeholder="0.00" required>
+                            <small class="text-muted" id="ayudaMonto">Se calcula automático al imputar facturas o podés cargarlo manual.</small>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-uppercase">Observaciones</label>
+                        <textarea name="observaciones" rows="2" class="form-control border-dark"
+                                  placeholder="Detalle o motivo del ajuste..." required></textarea>
+                    </div>
+
+                    <button type="submit" class="btn btn-pink w-100 fw-bold py-2 shadow-sm">
+                        <i class="bi bi-check-circle me-1"></i> REGISTRAR AJUSTE
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- COLUMNA DERECHA: FACTURAS PENDIENTES -->
+        <div class="col-lg-7">
+            <div class="card shadow-sm border-0 h-100" id="cardFacturasPendientes">
+                <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span>2. FACTURAS PENDIENTES A DESCONTAR (TOTAL O PARCIAL)</span>
+                    <div class="d-flex gap-1">
+                        <button type="button" class="btn btn-xs btn-outline-info py-0 px-2" id="btnMarcarTodasFacturas">
+                            Cancelar Todas
+                        </button>
+                        <button type="button" class="btn btn-xs btn-outline-light py-0 px-2" id="btnLimpiarImputacion">
+                            Limpiar
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body p-0 d-flex flex-column justify-content-between">
+                    <div class="table-responsive" style="max-height: 410px; overflow-y: auto;">
+                        <table class="table table-hover align-middle mb-0" id="tablaFacturasPendientes">
+                            <thead class="table-light small text-uppercase sticky-top">
+                                <tr>
+                                    <th style="width: 36px;" class="text-center">Sel</th>
+                                    <th>Comprobante</th>
+                                    <th>Fecha / Suc.</th>
+                                    <th class="text-end">Total</th>
+                                    <th class="text-end">Pendiente</th>
+                                    <th style="width: 195px;" class="text-end">A Descontar ($)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyFacturasPendientes" class="small">
+                                <tr>
+                                    <td colspan="6" class="text-center text-muted py-5">
+                                        Buscá y seleccioná un Cliente o Proveedor para ver sus comprobantes pendientes.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="border-top bg-light p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <span class="small text-muted d-block">Total pendiente en comprobantes:</span>
+                            <strong class="text-dark" id="lblTotalPendienteEntidad">$0.00</strong>
+                        </div>
+                        <div class="text-end">
+                            <span class="small text-muted d-block">Total imputado a descontar:</span>
+                            <h4 class="fw-bold text-pink mb-0" id="lblTotalImputado">$0.00</h4>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0 h-100 d-none" id="cardModoSumar">
+                <div class="card-body d-flex flex-column justify-content-center align-items-center text-center p-5">
+                    <i class="bi bi-plus-circle display-4 text-warning mb-2"></i>
+                    <h5 class="fw-bold">Modo Cargo / Saldo Positivo (+)</h5>
+                    <p class="text-muted mb-0">
+                        Este ajuste sumará deuda a la cuenta corriente seleccionada sin descontar facturas pendientes.
+                    </p>
+                </div>
             </div>
         </div>
     </div>
-</div>
+</form>
 
 <script>
-const CLIENTES_DATA = [
+const clientesLista = [
     {% for c in clientes %}
-    { id: {{ c.id }}, nombre: {{ (c.razon_social or '')|tojson }}, cuit: {{ (c.cuit or '')|tojson }} }{% if not loop.last %},{% endif %}
+    { id: {{ c.id }}, nombre: {{ c.razon_social|tojson }}, cuit: {{ (c.cuit or '')|tojson }} }{% if not loop.last %},{% endif %}
     {% endfor %}
 ];
 
-const PROVEEDORES_DATA = [
+const proveedoresLista = [
     {% for p in proveedores %}
-    { id: {{ p.id }}, nombre: {{ (p.razon_social or '')|tojson }}, cuit: {{ (p.cuit or '')|tojson }} }{% if not loop.last %},{% endif %}
+    { id: {{ p.id }}, nombre: {{ p.razon_social|tojson }}, cuit: {{ (p.cuit or '')|tojson }} }{% if not loop.last %},{% endif %}
     {% endfor %}
 ];
 
-let tipoActual = document.getElementById('tipo_entidad').value || 'CLIENTE';
-let indiceActivo = -1;
-let resultadosActuales = [];
+const tipoClienteEl = document.getElementById('tipoCliente');
+const tipoProveedorEl = document.getElementById('tipoProveedor');
+const entidadIdEl = document.getElementById('entidad_id');
+const buscarEntidadInput = document.getElementById('buscarEntidadInput');
+const wrapperBusquedaEntidad = document.getElementById('wrapperBusquedaEntidad');
+const sugerenciasEntidadEl = document.getElementById('sugerenciasEntidad');
+const entidadDisplayEl = document.getElementById('entidadSeleccionadaDisplay');
+const dispEntidadNombre = document.getElementById('dispEntidadNombre');
+const dispEntidadCuit = document.getElementById('dispEntidadCuit');
+const btnQuitarEntidad = document.getElementById('btnQuitarEntidad');
+const errorEntidadMsg = document.getElementById('errorEntidadMsg');
 
-const inputBuscar = document.getElementById('buscar_entidad');
-const inputEntidadId = document.getElementById('entidad_id');
-const listaSugerencias = document.getElementById('lista_sugerencias_entidad');
-const btnLimpiar = document.getElementById('btn_limpiar_entidad');
-const feedbackEntidad = document.getElementById('feedback_entidad');
+const sucursalEl = document.getElementById('sucursal_id');
+const sentidoEl = document.getElementById('sentido');
+const lblEntidad = document.getElementById('lblEntidad');
+const tbodyFacturas = document.getElementById('tbodyFacturasPendientes');
+const montoInput = document.getElementById('montoTotalAjuste');
+const imputacionesJsonEl = document.getElementById('imputaciones_json');
+const lblTotalPendiente = document.getElementById('lblTotalPendienteEntidad');
+const lblTotalImputado = document.getElementById('lblTotalImputado');
+const cardFacturas = document.getElementById('cardFacturasPendientes');
+const cardSumar = document.getElementById('cardModoSumar');
 
-function normalizarTexto(texto) {
-    return (texto || '')
-        .toString()
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .trim();
+let indiceSugerenciaActiva = -1;
+
+function obtenerTipoEntidad() {
+    return tipoProveedorEl.checked ? 'PROVEEDOR' : 'CLIENTE';
 }
 
-function obtenerListadoActivo() {
-    return tipoActual === 'CLIENTE' ? CLIENTES_DATA : PROVEEDORES_DATA;
+function obtenerListaActual() {
+    return obtenerTipoEntidad() === 'CLIENTE' ? clientesLista : proveedoresLista;
 }
 
-function switchEntidad(val) {
-    tipoActual = val;
-    limpiarSeleccionEntidad(false);
-    inputBuscar.placeholder = val === 'CLIENTE'
-        ? 'Escribí el nombre, razón social o CUIT del cliente...'
-        : 'Escribí el nombre, razón social o CUIT del proveedor...';
-    inputBuscar.focus();
+function fmtMoneda(n) {
+    return '$' + Number(n || 0).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
 }
 
-function limpiarSeleccionEntidad(enfocar = true) {
-    inputBuscar.value = '';
-    inputEntidadId.value = '';
-    inputBuscar.classList.remove('is-invalid', 'is-valid');
-    btnLimpiar.classList.add('d-none');
-    ocultarSugerencias();
-    feedbackEntidad.className = 'x-small mt-1 text-muted';
-    feedbackEntidad.innerHTML = '<i class="bi bi-keyboard"></i> Comenzá a escribir el nombre o CUIT y elegí una opción de la lista.';
+function resetearTablaFacturas() {
+    const tipo = obtenerTipoEntidad();
+    tbodyFacturas.innerHTML = `
+        <tr>
+            <td colspan="6" class="text-center text-muted py-5">
+                Buscá y seleccioná un ${tipo === 'CLIENTE' ? 'Cliente' : 'Proveedor'} para ver sus comprobantes pendientes.
+            </td>
+        </tr>`;
+    lblTotalPendiente.textContent = '$0.00';
+    imputacionesJsonEl.value = '[]';
+    lblTotalImputado.textContent = '$0.00';
+}
+
+function limpiarSeleccionEntidad(enfocar = false) {
+    const tipo = obtenerTipoEntidad();
+    lblEntidad.textContent = tipo === 'CLIENTE' ? 'Buscar Cliente (Nombre o CUIT)' : 'Buscar Proveedor (Nombre o CUIT)';
+    buscarEntidadInput.placeholder = tipo === 'CLIENTE'
+        ? 'Escriba nombre o CUIT del cliente...'
+        : 'Escriba nombre o CUIT del proveedor...';
+
+    entidadIdEl.value = '';
+    buscarEntidadInput.value = '';
+    wrapperBusquedaEntidad.classList.remove('d-none');
+    entidadDisplayEl.classList.add('d-none');
+    sugerenciasEntidadEl.classList.add('d-none');
+    sugerenciasEntidadEl.innerHTML = '';
+    errorEntidadMsg.classList.add('d-none');
+    indiceSugerenciaActiva = -1;
+
+    resetearTablaFacturas();
     if (enfocar) {
-        inputBuscar.focus();
+        buscarEntidadInput.focus();
     }
-}
-
-function ocultarSugerencias() {
-    listaSugerencias.classList.add('d-none');
-    listaSugerencias.innerHTML = '';
-    indiceActivo = -1;
-    resultadosActuales = [];
 }
 
 function seleccionarEntidad(item) {
-    inputEntidadId.value = item.id;
-    inputBuscar.value = item.cuit ? `${item.nombre} (${item.cuit})` : item.nombre;
-    inputBuscar.classList.remove('is-invalid');
-    inputBuscar.classList.add('is-valid');
-    btnLimpiar.classList.remove('d-none');
-    feedbackEntidad.className = 'x-small mt-1 text-success fw-bold';
-    feedbackEntidad.innerHTML = `<i class="bi bi-check-circle-fill"></i> Seleccionado: ${escaparHtml(item.nombre)}${item.cuit ? ' — CUIT/DNI: ' + escaparHtml(item.cuit) : ''}`;
-    ocultarSugerencias();
+    entidadIdEl.value = item.id;
+    dispEntidadNombre.textContent = item.nombre;
+    dispEntidadCuit.textContent = item.cuit ? `CUIT/DNI: ${item.cuit}` : 'Sin CUIT registrado';
+
+    wrapperBusquedaEntidad.classList.add('d-none');
+    entidadDisplayEl.classList.remove('d-none');
+    sugerenciasEntidadEl.classList.add('d-none');
+    sugerenciasEntidadEl.innerHTML = '';
+    errorEntidadMsg.classList.add('d-none');
+    indiceSugerenciaActiva = -1;
+
+    cargarFacturasPendientes();
 }
 
-function escaparHtml(str) {
-    return (str || '').replace(/[&<>"']/g, function(m) {
-        return ({
-            '&': '&amp;',
-            '<': '&lt;',
-            '>': '&gt;',
-            '"': '&quot;',
-            "'": '&#39;'
-        })[m];
-    });
-}
+function renderizarSugerenciasEntidad(texto) {
+    const query = (texto || '').toLowerCase().trim().replace(/-/g, '');
+    const lista = obtenerListaActual();
+    indiceSugerenciaActiva = -1;
 
-function renderizarSugerencias(termino) {
-    const q = normalizarTexto(termino);
-    if (!q) {
-        ocultarSugerencias();
+    if (!query) {
+        sugerenciasEntidadEl.classList.add('d-none');
+        sugerenciasEntidadEl.innerHTML = '';
         return;
     }
 
-    const base = obtenerListadoActivo();
-    const filtrados = base.filter(item => {
-        const nom = normalizarTexto(item.nombre);
-        const cuit = normalizarTexto(item.cuit);
-        return nom.includes(q) || cuit.includes(q);
-    }).slice(0, 25);
+    const palabras = query.split(/\s+/).filter(Boolean);
+    const coincidencias = lista.filter(item => {
+        const haystack = `${item.nombre || ''} ${(item.cuit || '').replace(/-/g, '')}`.toLowerCase();
+        return palabras.every(p => haystack.includes(p));
+    }).slice(0, 15);
 
-    resultadosActuales = filtrados;
-    indiceActivo = -1;
-    listaSugerencias.innerHTML = '';
+    sugerenciasEntidadEl.innerHTML = '';
 
-    if (filtrados.length === 0) {
-        const vacio = document.createElement('div');
-        vacio.className = 'list-group-item text-muted small py-2';
-        vacio.innerHTML = `<i class="bi bi-exclamation-circle"></i> No se encontraron coincidencias para "<strong>${escaparHtml(termino)}</strong>".`;
-        listaSugerencias.appendChild(vacio);
-        listaSugerencias.classList.remove('d-none');
+    if (coincidencias.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'list-group-item text-muted small fst-italic';
+        empty.textContent = 'No se encontraron coincidencias.';
+        sugerenciasEntidadEl.appendChild(empty);
+        sugerenciasEntidadEl.classList.remove('d-none');
         return;
     }
 
-    filtrados.forEach((item, idx) => {
+    coincidencias.forEach(item => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 sugerencia-item';
-        btn.dataset.index = idx;
-
-        const cuitBadge = item.cuit
-            ? `<span class="badge bg-light text-dark border ms-2">${escaparHtml(item.cuit)}</span>`
-            : '';
-
-        btn.innerHTML = `<span class="fw-semibold text-dark">${escaparHtml(item.nombre)}</span>${cuitBadge}`;
-
-        btn.addEventListener('mousedown', function(e) {
+        btn.className = 'list-group-item list-group-item-action py-2 px-3 d-flex justify-content-between align-items-center';
+        btn.innerHTML = `
+            <span class="fw-semibold text-dark">${item.nombre}</span>
+            <small class="badge bg-light text-dark border">${item.cuit || 'S/C'}</small>
+        `;
+        btn.addEventListener('mousedown', (e) => {
             e.preventDefault();
             seleccionarEntidad(item);
         });
-
-        listaSugerencias.appendChild(btn);
+        sugerenciasEntidadEl.appendChild(btn);
     });
 
-    listaSugerencias.classList.remove('d-none');
+    sugerenciasEntidadEl.classList.remove('d-none');
 }
 
-function actualizarResaltado() {
-    const items = listaSugerencias.querySelectorAll('.sugerencia-item');
+function actualizarResaltadoSugerencia(items) {
     items.forEach((el, idx) => {
-        if (idx === indiceActivo) {
-            el.classList.add('active', 'bg-dark', 'text-white', 'border-dark');
-            const spanNom = el.querySelector('span');
-            if (spanNom) spanNom.classList.remove('text-dark');
-            el.scrollIntoView({ block: 'nearest' });
-        } else {
-            el.classList.remove('active', 'bg-dark', 'text-white', 'border-dark');
-            const spanNom = el.querySelector('span');
-            if (spanNom) spanNom.classList.add('text-dark');
-        }
+        el.classList.toggle('active', idx === indiceSugerenciaActiva);
     });
+    if (indiceSugerenciaActiva >= 0 && items[indiceSugerenciaActiva]) {
+        items[indiceSugerenciaActiva].scrollIntoView({ block: 'nearest' });
+    }
 }
 
-inputBuscar.addEventListener('input', function() {
-    inputEntidadId.value = '';
-    inputBuscar.classList.remove('is-valid', 'is-invalid');
-    if (this.value.trim().length > 0) {
-        btnLimpiar.classList.remove('d-none');
-        feedbackEntidad.className = 'x-small mt-1 text-muted';
-        feedbackEntidad.innerHTML = '<i class="bi bi-hand-index"></i> Elegí una opción de la lista desplegada.';
-        renderizarSugerencias(this.value);
-    } else {
-        btnLimpiar.classList.add('d-none');
-        feedbackEntidad.className = 'x-small mt-1 text-muted';
-        feedbackEntidad.innerHTML = '<i class="bi bi-keyboard"></i> Comenzá a escribir el nombre o CUIT y elegí una opción de la lista.';
-        ocultarSugerencias();
+buscarEntidadInput.addEventListener('input', (e) => {
+    errorEntidadMsg.classList.add('d-none');
+    renderizarSugerenciasEntidad(e.target.value);
+});
+
+buscarEntidadInput.addEventListener('focus', () => {
+    if (buscarEntidadInput.value.trim()) {
+        renderizarSugerenciasEntidad(buscarEntidadInput.value);
     }
 });
 
-inputBuscar.addEventListener('focus', function() {
-    if (!inputEntidadId.value && this.value.trim().length > 0) {
-        renderizarSugerencias(this.value);
-    }
-});
-
-inputBuscar.addEventListener('keydown', function(e) {
-    if (listaSugerencias.classList.contains('d-none') || resultadosActuales.length === 0) {
-        if (e.key === 'Enter' && !inputEntidadId.value) {
-            e.preventDefault();
-        }
-        return;
-    }
+buscarEntidadInput.addEventListener('keydown', (e) => {
+    const items = Array.from(sugerenciasEntidadEl.querySelectorAll('button.list-group-item-action'));
+    if (items.length === 0) return;
 
     if (e.key === 'ArrowDown') {
         e.preventDefault();
-        indiceActivo = (indiceActivo + 1) % resultadosActuales.length;
-        actualizarResaltado();
+        indiceSugerenciaActiva = (indiceSugerenciaActiva + 1) % items.length;
+        actualizarResaltadoSugerencia(items);
     } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        indiceActivo = indiceActivo <= 0 ? resultadosActuales.length - 1 : indiceActivo - 1;
-        actualizarResaltado();
+        indiceSugerenciaActiva = (indiceSugerenciaActiva - 1 + items.length) % items.length;
+        actualizarResaltadoSugerencia(items);
     } else if (e.key === 'Enter') {
         e.preventDefault();
-        if (indiceActivo >= 0 && resultadosActuales[indiceActivo]) {
-            seleccionarEntidad(resultadosActuales[indiceActivo]);
-        } else if (resultadosActuales.length === 1) {
-            seleccionarEntidad(resultadosActuales[0]);
+        const objetivo = indiceSugerenciaActiva >= 0 ? items[indiceSugerenciaActiva] : items[0];
+        if (objetivo) {
+            objetivo.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
         }
     } else if (e.key === 'Escape') {
-        ocultarSugerencias();
+        sugerenciasEntidadEl.classList.add('d-none');
     }
 });
 
-document.addEventListener('click', function(e) {
-    const wrapper = document.getElementById('entidad_autocomplete_wrapper');
-    if (wrapper && !wrapper.contains(e.target)) {
-        ocultarSugerencias();
+document.addEventListener('click', (e) => {
+    if (!wrapperBusquedaEntidad.contains(e.target) && !sugerenciasEntidadEl.contains(e.target)) {
+        sugerenciasEntidadEl.classList.add('d-none');
     }
 });
 
-document.getElementById('formGestionSaldo').addEventListener('submit', function(e) {
-    if (!inputEntidadId.value) {
-        e.preventDefault();
-        inputBuscar.classList.add('is-invalid');
-        feedbackEntidad.className = 'x-small mt-1 text-danger fw-bold';
-        feedbackEntidad.innerHTML = '<i class="bi bi-exclamation-triangle-fill"></i> Debe buscar por nombre y seleccionar una persona o empresa de la lista.';
-        inputBuscar.focus();
-        return false;
-    }
+btnQuitarEntidad.addEventListener('click', () => {
+    limpiarSeleccionEntidad(true);
+});
 
-    const montoInput = document.getElementById('monto_ajuste');
-    const obsInput = document.getElementById('obs_ajuste');
-    if (!montoInput.value || !obsInput.value.trim()) {
-        if (!this.checkValidity()) {
-            e.preventDefault();
-            this.reportValidity();
+function actualizarVisibilidadSentido() {
+    const esDescontar = sentidoEl.value === 'DESCONTAR';
+    cardFacturas.classList.toggle('d-none', !esDescontar);
+    cardSumar.classList.toggle('d-none', esDescontar);
+    if (!esDescontar) {
+        imputacionesJsonEl.value = '[]';
+    } else {
+        recalcularImputaciones(false);
+    }
+}
+
+function recalcularImputaciones(actualizarMontoSiHaySeleccion = true) {
+    const filas = tbodyFacturas.querySelectorAll('tr.factura-pendiente-row');
+    const imputaciones = [];
+    let suma = 0;
+
+    filas.forEach(tr => {
+        const chk = tr.querySelector('.chk-factura');
+        const inp = tr.querySelector('.inp-parcial');
+        const maxSaldo = parseFloat(tr.dataset.saldo) || 0;
+
+        if (chk && chk.checked) {
+            let val = parseFloat(inp.value) || 0;
+            if (val > maxSaldo) {
+                val = maxSaldo;
+                inp.value = maxSaldo.toFixed(2);
+            }
+            if (val > 0) {
+                imputaciones.push({ id: parseInt(tr.dataset.id, 10), monto: Number(val.toFixed(2)) });
+                suma += val;
+            }
         }
+    });
+
+    imputacionesJsonEl.value = JSON.stringify(imputaciones);
+    lblTotalImputado.textContent = fmtMoneda(suma);
+
+    if (actualizarMontoSiHaySeleccion && imputaciones.length > 0) {
+        montoInput.value = suma.toFixed(2);
     }
-});
+}
 
-async function ejecutarAlta() {
-    const nombre = document.getElementById('pop_nombre').value;
-    const cuit = document.getElementById('pop_cuit').value;
-    const tipo = document.getElementById('pop_tipo').value;
+async function cargarFacturasPendientes() {
+    const tipo = obtenerTipoEntidad();
+    const entidadId = entidadIdEl.value;
+    const sucursalId = sucursalEl.value;
 
-    if(!nombre || !cuit) return alert("Cargue los datos requeridos.");
+    imputacionesJsonEl.value = '[]';
+    lblTotalImputado.textContent = '$0.00';
 
-    const url = tipo === 'CLIENTE' ? '/admin/cliente/nuevo' : '/admin/proveedor/nuevo';
-    const form = new URLSearchParams();
-    form.append('razon_social', nombre);
-    form.append('cuit', cuit);
-    form.append('activo', 'True');
+    if (!entidadId) {
+        resetearTablaFacturas();
+        return;
+    }
+
+    tbodyFacturas.innerHTML = `
+        <tr>
+            <td colspan="6" class="text-center text-muted py-4">
+                <span class="spinner-border spinner-border-sm me-2"></span>Buscando comprobantes pendientes...
+            </td>
+        </tr>`;
 
     try {
-        const res = await fetch(url, { method: 'POST', body: form });
-        if(res.ok) {
-            alert("Registrado con éxito. La página se actualizará.");
-            location.reload();
+        const url = `{{ url_for('admin.api_facturas_pendientes_ajuste') }}?tipo_entidad=${encodeURIComponent(tipo)}&entidad_id=${encodeURIComponent(entidadId)}&sucursal_id=${encodeURIComponent(sucursalId || '')}`;
+        const resp = await fetch(url);
+        const data = await resp.json();
+
+        lblTotalPendiente.textContent = fmtMoneda(data.total_pendiente || 0);
+
+        if (!data.facturas || data.facturas.length === 0) {
+            tbodyFacturas.innerHTML = `
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-5">
+                        Este ${tipo === 'CLIENTE' ? 'cliente' : 'proveedor'} no tiene facturas con saldo pendiente en la sucursal seleccionada.
+                    </td>
+                </tr>`;
+            return;
         }
-    } catch(e) { alert("Error de conexión."); }
+
+        tbodyFacturas.innerHTML = '';
+        data.facturas.forEach(f => {
+            const tr = document.createElement('tr');
+            tr.className = 'factura-pendiente-row';
+            tr.dataset.id = f.id;
+            tr.dataset.saldo = f.saldo.toFixed(2);
+            tr.innerHTML = `
+                <td class="text-center">
+                    <input type="checkbox" class="form-check-input chk-factura">
+                </td>
+                <td>
+                    <span class="fw-bold text-dark">${f.comprobante}</span>
+                </td>
+                <td>
+                    <div>${f.fecha}</div>
+                    <small class="text-muted">${f.sucursal}</small>
+                </td>
+                <td class="text-end text-muted">${fmtMoneda(f.total)}</td>
+                <td class="text-end fw-bold text-danger">${fmtMoneda(f.saldo)}</td>
+                <td class="text-end">
+                    <div class="input-group input-group-sm">
+                        <button type="button" class="btn btn-outline-success fw-bold btn-aplicar-total" title="Cancelar total pendiente">
+                            Total
+                        </button>
+                        <input type="number" step="0.01" min="0" max="${f.saldo.toFixed(2)}"
+                               class="form-control text-end inp-parcial" placeholder="Parcial">
+                    </div>
+                </td>
+            `;
+
+            const chk = tr.querySelector('.chk-factura');
+            const inp = tr.querySelector('.inp-parcial');
+            const btnTotal = tr.querySelector('.btn-aplicar-total');
+
+            chk.addEventListener('change', () => {
+                if (chk.checked && (!inp.value || parseFloat(inp.value) <= 0)) {
+                    inp.value = f.saldo.toFixed(2);
+                } else if (!chk.checked) {
+                    inp.value = '';
+                }
+                recalcularImputaciones(true);
+            });
+
+            btnTotal.addEventListener('click', () => {
+                chk.checked = true;
+                inp.value = f.saldo.toFixed(2);
+                recalcularImputaciones(true);
+            });
+
+            inp.addEventListener('input', () => {
+                const v = parseFloat(inp.value) || 0;
+                chk.checked = v > 0;
+                recalcularImputaciones(true);
+            });
+
+            tbodyFacturas.appendChild(tr);
+        });
+    } catch (err) {
+        tbodyFacturas.innerHTML = `
+            <tr>
+                <td colspan="6" class="text-center text-danger py-4">
+                    Error al cargar comprobantes pendientes.
+                </td>
+            </tr>`;
+    }
 }
+
+document.getElementById('btnMarcarTodasFacturas').addEventListener('click', () => {
+    tbodyFacturas.querySelectorAll('tr.factura-pendiente-row').forEach(tr => {
+        const chk = tr.querySelector('.chk-factura');
+        const inp = tr.querySelector('.inp-parcial');
+        chk.checked = true;
+        inp.value = parseFloat(tr.dataset.saldo).toFixed(2);
+    });
+    recalcularImputaciones(true);
+});
+
+document.getElementById('btnLimpiarImputacion').addEventListener('click', () => {
+    tbodyFacturas.querySelectorAll('tr.factura-pendiente-row').forEach(tr => {
+        tr.querySelector('.chk-factura').checked = false;
+        tr.querySelector('.inp-parcial').value = '';
+    });
+    montoInput.value = '';
+    recalcularImputaciones(false);
+});
+
+tipoClienteEl.addEventListener('change', () => limpiarSeleccionEntidad(true));
+tipoProveedorEl.addEventListener('change', () => limpiarSeleccionEntidad(true));
+sucursalEl.addEventListener('change', cargarFacturasPendientes);
+sentidoEl.addEventListener('change', actualizarVisibilidadSentido);
+
+document.getElementById('formGestionSaldos').addEventListener('submit', (e) => {
+    if (!entidadIdEl.value) {
+        e.preventDefault();
+        errorEntidadMsg.classList.remove('d-none');
+        buscarEntidadInput.focus();
+        return;
+    }
+
+    if (sentidoEl.value === 'DESCONTAR') {
+        recalcularImputaciones(false);
+    } else {
+        imputacionesJsonEl.value = '[]';
+    }
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+    limpiarSeleccionEntidad(false);
+    actualizarVisibilidadSentido();
+});
 </script>
 
 <style>
-    .x-small { font-size: 0.7rem; }
-    #lista_sugerencias_entidad .sugerencia-item:hover {
-        background-color: #f8f9fa;
+    .text-pink { color: var(--vacan-pink) !important; }
+    .border-pink { border-color: var(--vacan-pink) !important; }
+    .btn-pink { background-color: var(--vacan-pink); color: white; border: none; }
+    .btn-pink:hover { background-color: #d4006a; color: white; }
+    #buscarEntidadInput:focus { border-color: var(--vacan-pink); box-shadow: 0 0 10px rgba(255, 0, 127, 0.2); }
+    #sugerenciasEntidad .list-group-item.active {
+        background-color: var(--vacan-pink);
+        border-color: var(--vacan-pink);
+        color: #fff;
+    }
+    #sugerenciasEntidad .list-group-item.active span {
+        color: #fff !important;
     }
 </style>
 {% endblock %}

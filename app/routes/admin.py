@@ -3632,70 +3632,260 @@ def descargar_backup():
         return redirect(url_for('admin.dashboard'))
     
     
+@admin_bp.route('/sistema/api/facturas-pendientes')
+@login_required
+@roles_required('admin', 'superadmin')
+def api_facturas_pendientes_ajuste():
+    tipo_entidad = request.args.get('tipo_entidad', '').upper().strip()
+    entidad_id = request.args.get('entidad_id', type=int)
+    sucursal_id = request.args.get('sucursal_id', type=int)
+
+    if current_user.rol == 'admin':
+        sucursal_id = current_user.sucursal_id
+
+    if not entidad_id or tipo_entidad not in ('CLIENTE', 'PROVEEDOR'):
+        return jsonify({'facturas': [], 'total_pendiente': 0.0})
+
+    facturas = []
+    total_pendiente = 0.0
+
+    if tipo_entidad == 'CLIENTE':
+        q = Venta.query.options(joinedload(Venta.sucursal)).filter(
+            Venta.cliente_id == entidad_id,
+            (Venta.total - func.coalesce(Venta.total_pagado, 0.0)) > 0.01
+        )
+        if sucursal_id:
+            q = q.filter(Venta.sucursal_id == sucursal_id)
+
+        for v in q.order_by(Venta.fecha.asc()).all():
+            tipo_c = (getattr(v, 'tipo_comprobante', '') or '').upper()
+            estado_v = (getattr(v, 'estado', '') or '').upper()
+            if tipo_c in ('PRESUPUESTO', 'NC', 'NOTA DE CREDITO', 'NOTA_CREDITO') or estado_v in ('ANULADA', 'CANCELADA'):
+                continue
+
+            tot = round(float(v.total or 0.0), 2)
+            pag = round(float(v.total_pagado or 0.0), 2)
+            saldo = round(tot - pag, 2)
+            if saldo <= 0.01:
+                continue
+
+            facturas.append({
+                'id': v.id,
+                'comprobante': f"{tipo_c or 'REMITO'} #{v.id}",
+                'fecha': v.fecha.strftime('%d/%m/%Y') if v.fecha else 'S/F',
+                'sucursal': v.sucursal.nombre if getattr(v, 'sucursal', None) else 'S/D',
+                'total': tot,
+                'pagado': pag,
+                'saldo': saldo
+            })
+            total_pendiente += saldo
+
+    else:  # PROVEEDOR
+        q = Compra.query.options(
+            joinedload(Compra.movimiento_cta).joinedload(MovimientoCtaCteProveedor.sucursal)
+        ).filter(
+            Compra.proveedor_id == entidad_id,
+            (Compra.total - func.coalesce(Compra.total_pagado, 0.0)) > 0.01
+        )
+        if sucursal_id:
+            q = q.join(MovimientoCtaCteProveedor).filter(MovimientoCtaCteProveedor.sucursal_id == sucursal_id)
+
+        for c in q.order_by(Compra.fecha.asc()).all():
+            tipo_c = (getattr(c, 'tipo_comprobante', '') or '').upper()
+            if tipo_c in ('NC', 'NOTA DE CREDITO', 'NOTA_CREDITO'):
+                continue
+
+            tot = round(float(c.total or 0.0), 2)
+            pag = round(float(c.total_pagado or 0.0), 2)
+            saldo = round(tot - pag, 2)
+            if saldo <= 0.01:
+                continue
+
+            suc_nombre = 'S/D'
+            if getattr(c, 'movimiento_cta', None) and getattr(c.movimiento_cta, 'sucursal', None):
+                suc_nombre = c.movimiento_cta.sucursal.nombre
+
+            facturas.append({
+                'id': c.id,
+                'comprobante': f"{tipo_c or 'FACTURA'} #{c.nro_factura or c.id}",
+                'fecha': c.fecha.strftime('%d/%m/%Y') if c.fecha else 'S/F',
+                'sucursal': suc_nombre,
+                'total': tot,
+                'pagado': pag,
+                'saldo': saldo
+            })
+            total_pendiente += saldo
+
+    return jsonify({
+        'facturas': facturas,
+        'total_pendiente': round(total_pendiente, 2)
+    })
+
+
 @admin_bp.route('/sistema/gestion-saldos-manual', methods=['GET', 'POST'])
 @login_required
 @roles_required('admin', 'superadmin')
 def gestion_saldos_manual():
+    import json
+
     if request.method == 'POST':
-        tipo_entidad = request.form.get('tipo_entidad') # CLIENTE / PROVEEDOR
-        entidad_id = request.form.get('entidad_id')
-        sucursal_id = request.form.get('sucursal_id')
-        monto = float(request.form.get('monto', 0))
-        motivo = request.form.get('motivo') # SALDO INICIAL / TRABAJO REALIZADO / AJUSTE
+        tipo_entidad = request.form.get('tipo_entidad', '').upper().strip()  # CLIENTE / PROVEEDOR
+        entidad_id = request.form.get('entidad_id', type=int)
+        sucursal_id = request.form.get('sucursal_id', type=int)
+        sentido = request.form.get('sentido', 'DESCONTAR').upper().strip()   # DESCONTAR (-) | SUMAR (+)
+        monto_ingresado = abs(float(request.form.get('monto') or 0))
+        motivo = (request.form.get('motivo') or 'AJUSTE').strip().upper()
         obs = (request.form.get('observaciones') or '').strip().upper()
+        imputaciones_raw = request.form.get('imputaciones_json', '[]')
 
-        if not entidad_id:
-            flash("Error: Debe buscar y seleccionar una persona o empresa de la lista.", "danger")
-            return redirect(url_for('admin.gestion_saldos_manual'))
-
-        try:
-            entidad_id_int = int(entidad_id)
-        except (TypeError, ValueError):
-            flash("Error: La persona o empresa seleccionada no es válida.", "danger")
-            return redirect(url_for('admin.gestion_saldos_manual'))
-
-        if current_user.rol == 'admin' and current_user.sucursal_id:
-            sucursal_id_final = current_user.sucursal_id
-        else:
-            sucursal_id_final = int(sucursal_id) if sucursal_id else current_user.sucursal_id
-
-        descripcion_final = f"{motivo}: {obs}" if obs else f"{motivo}"
+        if current_user.rol == 'admin':
+            sucursal_id = current_user.sucursal_id
 
         try:
+            imputaciones = json.loads(imputaciones_raw) if imputaciones_raw else []
+        except Exception:
+            imputaciones = []
+
+        descripcion_base = f"{motivo}: {obs}" if obs else motivo
+
+        try:
+            if not entidad_id or tipo_entidad not in ('CLIENTE', 'PROVEEDOR'):
+                raise ValueError("Debe seleccionar un Cliente o Proveedor válido.")
+
+            # --- CASO A: SUMAR DEUDA / SALDO INICIAL (+) ---
+            if sentido == 'SUMAR':
+                if monto_ingresado <= 0:
+                    raise ValueError("El monto del ajuste debe ser mayor a $0.")
+
+                if tipo_entidad == 'CLIENTE':
+                    nuevo_mov = MovimientoCtaCte(
+                        cliente_id=entidad_id,
+                        sucursal_id=sucursal_id,
+                        monto=round(monto_ingresado, 2),
+                        tipo='DEUDA',
+                        descripcion=descripcion_base
+                    )
+                    db.session.add(nuevo_mov)
+                else:
+                    nuevo_mov_p = MovimientoCtaCteProveedor(
+                        proveedor_id=entidad_id,
+                        sucursal_id=sucursal_id,
+                        monto=round(monto_ingresado, 2),
+                        tipo='COMPRA',
+                        descripcion=descripcion_base
+                    )
+                    db.session.add(nuevo_mov_p)
+
+                db.session.commit()
+                flash(f"Cargo / saldo positivo de ${monto_ingresado:,.2f} registrado con éxito.", "success")
+                return redirect(url_for('admin.gestion_saldos_manual'))
+
+            # --- CASO B: DESCONTAR / CANCELAR FACTURAS PENDIENTES (-) ---
+            total_imputado = 0.0
+            detalle_facturas = []
+
             if tipo_entidad == 'CLIENTE':
-                cliente = Cliente.query.get(entidad_id_int)
-                if not cliente:
-                    flash("Error: El cliente seleccionado no existe.", "danger")
-                    return redirect(url_for('admin.gestion_saldos_manual'))
+                for imp in imputaciones:
+                    vid = int(imp.get('id') or 0)
+                    monto_imp = round(float(imp.get('monto') or 0), 2)
+                    if vid <= 0 or monto_imp <= 0:
+                        continue
 
-                # En Clientes: (+) es Deuda (nos debe), (-) es Crédito (saldo a favor del cliente)
-                nuevo_mov = MovimientoCtaCte(
-                    cliente_id=cliente.id,
-                    sucursal_id=sucursal_id_final,
-                    monto=monto,
-                    tipo='DEUDA' if monto > 0 else 'PAGO',
-                    descripcion=descripcion_final
-                )
-                db.session.add(nuevo_mov)
+                    venta_obj = Venta.query.get(vid)
+                    if not venta_obj or venta_obj.cliente_id != entidad_id:
+                        continue
 
-            else: # PROVEEDOR
-                proveedor = Proveedor.query.get(entidad_id_int)
-                if not proveedor:
-                    flash("Error: El proveedor seleccionado no existe.", "danger")
-                    return redirect(url_for('admin.gestion_saldos_manual'))
+                    saldo_real = round(float(venta_obj.total or 0.0) - float(venta_obj.total_pagado or 0.0), 2)
+                    if saldo_real <= 0.01:
+                        continue
 
-                # En Prov: (+) es Deuda nuestra, (-) es saldo a favor nuestro
-                nuevo_mov_p = MovimientoCtaCteProveedor(
-                    proveedor_id=proveedor.id,
-                    sucursal_id=sucursal_id_final,
-                    monto=monto,
-                    tipo='COMPRA' if monto > 0 else 'PAGO',
-                    descripcion=descripcion_final
-                )
-                db.session.add(nuevo_mov_p)
+                    aplicar = round(min(monto_imp, saldo_real), 2)
+                    venta_obj.total_pagado = round(float(venta_obj.total_pagado or 0.0) + aplicar, 2)
+                    saldo_nuevo = round(float(venta_obj.total or 0.0) - venta_obj.total_pagado, 2)
+
+                    if hasattr(venta_obj, 'esta_pagada'):
+                        venta_obj.esta_pagada = (saldo_nuevo <= 0.01)
+                    if hasattr(venta_obj, 'estado'):
+                        venta_obj.estado = 'PAGADA' if saldo_nuevo <= 0.01 else 'PARCIAL'
+
+                    estado_txt = 'TOTAL' if saldo_nuevo <= 0.01 else f'PARCIAL (Resta ${saldo_nuevo:,.2f})'
+                    detalle_facturas.append(f"Remito #{venta_obj.id} ${aplicar:,.2f} [{estado_txt}]")
+                    total_imputado += aplicar
+
+                    # Movimiento ligado a la factura descontada
+                    db.session.add(MovimientoCtaCte(
+                        cliente_id=entidad_id,
+                        venta_id=venta_obj.id,
+                        sucursal_id=venta_obj.sucursal_id or sucursal_id,
+                        monto=-aplicar,
+                        tipo='PAGO',
+                        descripcion=f"{descripcion_base} | Aplicado a Remito #{venta_obj.id} ({estado_txt})"
+                    ))
+
+                # Si quedó excedente sin factura o no seleccionó ninguna factura, se carga a cuenta general
+                restante_sin_imputar = round(max(monto_ingresado - total_imputado, 0.0), 2)
+                if restante_sin_imputar > 0.01:
+                    db.session.add(MovimientoCtaCte(
+                        cliente_id=entidad_id,
+                        sucursal_id=sucursal_id,
+                        monto=-restante_sin_imputar,
+                        tipo='PAGO',
+                        descripcion=f"{descripcion_base} | Ajuste a cuenta"
+                    ))
+
+                total_final = round(total_imputado + restante_sin_imputar, 2)
+                if total_final <= 0:
+                    raise ValueError("Debe seleccionar al menos una factura o ingresar un monto mayor a $0.")
+
+            else:  # PROVEEDOR
+                for imp in imputaciones:
+                    cid = int(imp.get('id') or 0)
+                    monto_imp = round(float(imp.get('monto') or 0), 2)
+                    if cid <= 0 or monto_imp <= 0:
+                        continue
+
+                    compra_obj = Compra.query.get(cid)
+                    if not compra_obj or compra_obj.proveedor_id != entidad_id:
+                        continue
+
+                    saldo_real = round(float(compra_obj.total or 0.0) - float(compra_obj.total_pagado or 0.0), 2)
+                    if saldo_real <= 0.01:
+                        continue
+
+                    aplicar = round(min(monto_imp, saldo_real), 2)
+                    compra_obj.total_pagado = round(float(compra_obj.total_pagado or 0.0) + aplicar, 2)
+                    saldo_nuevo = round(float(compra_obj.total or 0.0) - compra_obj.total_pagado, 2)
+
+                    if hasattr(compra_obj, 'esta_pagada'):
+                        compra_obj.esta_pagada = (saldo_nuevo <= 0.01)
+
+                    estado_txt = 'TOTAL' if saldo_nuevo <= 0.01 else f'PARCIAL (Resta ${saldo_nuevo:,.2f})'
+                    nro_comp = compra_obj.nro_factura or f"#{compra_obj.id}"
+                    detalle_facturas.append(f"Fact. {nro_comp} ${aplicar:,.2f} [{estado_txt}]")
+                    total_imputado += aplicar
+
+                total_final = round(max(monto_ingresado, total_imputado), 2)
+                if total_final <= 0:
+                    raise ValueError("Debe seleccionar al menos una factura o ingresar un monto mayor a $0.")
+
+                desc_prov = descripcion_base
+                if detalle_facturas:
+                    desc_prov += " | Aplicado a: " + ", ".join(detalle_facturas)
+
+                db.session.add(MovimientoCtaCteProveedor(
+                    proveedor_id=entidad_id,
+                    sucursal_id=sucursal_id,
+                    monto=-total_final,
+                    tipo='PAGO',
+                    descripcion=desc_prov
+                ))
 
             db.session.commit()
-            flash(f"Movimiento de ${monto} registrado con éxito.", "success")
+            resumen_msg = f"Ajuste de -${total_final:,.2f} registrado con éxito."
+            if detalle_facturas:
+                resumen_msg += " Imputado: " + " | ".join(detalle_facturas)
+            flash(resumen_msg, "success")
+
         except Exception as e:
             db.session.rollback()
             flash(f"Error al procesar: {str(e)}", "danger")
@@ -3709,20 +3899,9 @@ def gestion_saldos_manual():
     if current_user.rol == 'admin':
         sucursales = [s for s in sucursales if s.id == current_user.sucursal_id]
 
-    clientes_json = [
-        {'id': c.id, 'razon_social': c.razon_social or '', 'cuit': c.cuit or ''}
-        for c in clientes
-    ]
-    proveedores_json = [
-        {'id': p.id, 'razon_social': p.razon_social or '', 'cuit': p.cuit or ''}
-        for p in proveedores
-    ]
-
     return render_template('admin/gestion_saldos.html',
                            clientes=clientes,
                            proveedores=proveedores,
-                           clientes_json=clientes_json,
-                           proveedores_json=proveedores_json,
                            sucursales=sucursales)
     
     
@@ -4989,6 +5168,7 @@ def reporte_stock_integral():
     import io
     import csv
     import app.models as app_models
+    from sqlalchemy import or_, text
 
     # Modelos opcionales detectados dinámicamente
     Compra = getattr(app_models, 'Compra', None)
@@ -4997,6 +5177,7 @@ def reporte_stock_integral():
     StockSucursal = getattr(app_models, 'StockSucursal', None)
     MovimientoStock = getattr(app_models, 'MovimientoStock', None)
     RepuestoProveedor = getattr(app_models, 'RepuestoProveedor', None)
+    MovimientoCtaCteProveedor = getattr(app_models, 'MovimientoCtaCteProveedor', None)
 
     # -------------------------------------------------------------
     # 1. CAPTURA DE TODOS LOS FILTROS
@@ -5088,7 +5269,11 @@ def reporte_stock_integral():
     # -------------------------------------------------------------
     # 2. CATÁLOGO BASE DE REPUESTOS, PROVEEDORES Y STOCK ACTUAL
     # -------------------------------------------------------------
-    repuestos = Repuesto.query.all()
+    r_query = Repuesto.query
+    if f_sucursal and StockSucursal is None and hasattr(Repuesto, 'sucursal_id'):
+        r_query = r_query.filter(Repuesto.sucursal_id == f_sucursal)
+    repuestos = r_query.all()
+    repuestos_ids_filtro = {r.id for r in repuestos}
 
     # Mapa opcional de SKU en tabla intermedia RepuestoProveedor si existiera
     sku_prov_rel_map = {}
@@ -5259,8 +5444,42 @@ def reporte_stock_integral():
                 c_query = c_query.options(joinedload(Compra.detalles))
             c_query = c_query.filter(fecha_col_compra >= desde)
 
-            if f_sucursal and hasattr(Compra, 'sucursal_id'):
-                c_query = c_query.filter(Compra.sucursal_id == f_sucursal)
+            if f_sucursal:
+                if hasattr(Compra, 'sucursal_id'):
+                    c_query = c_query.filter(Compra.sucursal_id == f_sucursal)
+                else:
+                    conds_suc_compra = []
+                    if MovimientoCtaCteProveedor is not None and hasattr(MovimientoCtaCteProveedor, 'compra_id') and hasattr(MovimientoCtaCteProveedor, 'sucursal_id'):
+                        compras_suc_cta_ids = db.session.query(MovimientoCtaCteProveedor.compra_id).filter(
+                            MovimientoCtaCteProveedor.compra_id.isnot(None),
+                            MovimientoCtaCteProveedor.sucursal_id == f_sucursal
+                        )
+                        conds_suc_compra.append(Compra.id.in_(compras_suc_cta_ids))
+
+                        if DetalleCompra is not None and hasattr(Repuesto, 'sucursal_id'):
+                            compras_con_cta_ids = db.session.query(MovimientoCtaCteProveedor.compra_id).filter(
+                                MovimientoCtaCteProveedor.compra_id.isnot(None)
+                            )
+                            compras_det_sin_cta_ids = db.session.query(DetalleCompra.compra_id).join(
+                                Repuesto, DetalleCompra.repuesto_id == Repuesto.id
+                            ).filter(
+                                Repuesto.sucursal_id == f_sucursal,
+                                ~DetalleCompra.compra_id.in_(compras_con_cta_ids)
+                            )
+                            conds_suc_compra.append(Compra.id.in_(compras_det_sin_cta_ids))
+                    elif DetalleCompra is not None and hasattr(Repuesto, 'sucursal_id'):
+                        compras_det_ids = db.session.query(DetalleCompra.compra_id).join(
+                            Repuesto, DetalleCompra.repuesto_id == Repuesto.id
+                        ).filter(
+                            Repuesto.sucursal_id == f_sucursal
+                        )
+                        conds_suc_compra.append(Compra.id.in_(compras_det_ids))
+
+                    if conds_suc_compra:
+                        c_query = c_query.filter(or_(*conds_suc_compra))
+                    else:
+                        c_query = c_query.filter(text("1=0"))
+
             if hasattr(Compra, 'estado'):
                 c_query = c_query.filter(~Compra.estado.in_(['ANULADA', 'anulada', 'CANCELADA', 'cancelada']))
 
@@ -5275,6 +5494,8 @@ def reporte_stock_integral():
                 for dc in detalles_c:
                     rid = getattr(dc, 'repuesto_id', None)
                     if not rid:
+                        continue
+                    if f_sucursal and StockSucursal is None and rid not in repuestos_ids_filtro:
                         continue
                     cant_c = num_attr(dc, ['cantidad'], 0.0) * signo_c
                     if cant_c == 0:
@@ -5833,7 +6054,7 @@ def reporte_stock_integral():
         marcas=sorted(marcas_set)
     )
     
-    
+      
     
 @admin_bp.route('/manual-usuario')
 @login_required
