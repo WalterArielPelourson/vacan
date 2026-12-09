@@ -130,10 +130,64 @@
         opacity: 1;
         color: var(--vacan-pink);
     }
+
+    /* ESTILOS EDICIÓN MASIVA Y EN LÍNEA */
+    .inline-input {
+        width: 100%;
+        font-size: 0.7rem !important;
+        padding: 1px 4px !important;
+        height: 22px !important;
+        border: 1px solid #cbd5e1;
+        border-radius: 4px;
+        background: #fff;
+        box-sizing: border-box;
+    }
+    .inline-input:focus {
+        border-color: var(--vacan-pink);
+        outline: none;
+        box-shadow: 0 0 0 2px rgba(255, 0, 127, 0.2);
+    }
+    .inline-select {
+        width: 100%;
+        font-size: 0.68rem !important;
+        padding: 1px 2px !important;
+        height: 22px !important;
+        border: 1px solid #cbd5e1;
+        border-radius: 4px;
+        background: #fff;
+    }
+    tr.row-selected {
+        background-color: rgba(255, 0, 127, 0.06) !important;
+    }
+    tr.row-dirty {
+        background-color: rgba(255, 193, 7, 0.14) !important;
+    }
+    tr.row-dirty td:first-child {
+        box-shadow: inset 3px 0 0 var(--vacan-pink);
+    }
+    .sticky-bulk-bar {
+        position: sticky;
+        bottom: 10px;
+        z-index: 1030;
+        border-left: 5px solid var(--vacan-pink) !important;
+        border-radius: 12px;
+    }
+    .chk-col-cell {
+        text-align: center;
+        vertical-align: middle;
+    }
+    .form-check-input.chk-stock {
+        cursor: pointer;
+        border-color: #888;
+    }
+    .form-check-input.chk-stock:checked {
+        background-color: var(--vacan-pink);
+        border-color: var(--vacan-pink);
+    }
 </style>
 
 <!-- ENCABEZADO SUPERIOR CON BOTÓN NUEVO REPUESTO -->
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
     <div>
         <h5 class="mb-0 text-uppercase fw-bold text-dark">
             <i class="bi bi-box-seam text-pink me-2"></i>Gestión de Stock
@@ -142,13 +196,19 @@
     </div>
 
     {% if current_user.rol in ['admin', 'superadmin', 'vendedor'] %}
-    <div>
+    <div class="d-flex align-items-center gap-2">
+        <button type="button" id="btnToggleInlineEdit" class="btn btn-dark shadow-sm btn-sm fw-bold text-uppercase" onclick="toggleEdicionRapida()">
+            <i class="bi bi-pencil-square me-1 text-pink"></i> Edición Rápida en Tabla
+        </button>
         <a href="{{ url_for('inventory.nuevo_repuesto') }}" class="btn btn-vacan shadow-sm btn-sm fw-bold text-uppercase">
             <i class="bi bi-plus-circle me-1"></i> Nuevo Repuesto
         </a>
     </div>
     {% endif %}
 </div>
+
+<!-- ALERTAS DE FEEDBACK PARA OPERACIONES MASIVAS -->
+<div id="stockAlertContainer"></div>
 
 <!-- BARRA DE FILTROS BLACK PREMIUM AMPLIADA (TODO LINEAL EN CONJUNTO) -->
 <div class="card mb-4 border-0 shadow-lg" style="background-color: #000; border-radius: 15px; padding: 18px 0;">
@@ -241,11 +301,38 @@
 </div>
 {% endif %}
 
+{% set puede_editar_masivo = current_user.rol in ['admin', 'superadmin', 'vendedor'] %}
+{% set proveedores_disp = proveedores_list|default([]) %}
+
+<!-- BARRA SUPERIOR DE GUARDADO PARA MODO EDICIÓN RÁPIDA EN TABLA -->
+{% if puede_editar_masivo %}
+<div id="inlineSaveBar" class="card bg-warning bg-opacity-25 border-warning shadow-sm mb-2 d-none">
+    <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="small fw-bold text-dark">
+            <i class="bi bi-lightning-charge-fill text-warning me-1"></i>
+            Modo Edición Rápida activo — Editá directamente en la tabla.
+            <span class="badge bg-dark ms-2"><span id="inlineDirtyCount">0</span> fila(s) modificada(s)</span>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="cancelarEdicionRapida()">
+                <i class="bi bi-x-lg me-1"></i> Cancelar
+            </button>
+            <button type="button" id="btnGuardarInline" class="btn btn-sm btn-vacan fw-bold shadow-sm" onclick="guardarEdicionRapida()" disabled>
+                <i class="bi bi-check2-all me-1"></i> Guardar Cambios (<span id="inlineDirtyCountBtn">0</span>)
+            </button>
+        </div>
+    </div>
+</div>
+{% endif %}
+
 <div class="card shadow-sm border-0">
-    <div class="card-header card-header-vacan py-1 px-3 d-flex justify-content-between align-items-center">
+    <div class="card-header card-header-vacan py-1 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <h6 class="mb-0 text-uppercase small fw-bold">Inventario Vacan</h6>
-        <div>
-            <span class="badge bg-secondary me-2"><i class="bi bi-arrow-down-up me-1"></i>Haz clic en cualquier columna para ordenar</span>
+        <div class="d-flex align-items-center gap-2">
+            {% if puede_editar_masivo %}
+            <small class="text-white-50 d-none d-md-inline"><i class="bi bi-check2-square me-1 text-pink"></i>Tildá ítems para edición en lote (Shift+Click para rango)</small>
+            {% endif %}
+            <span class="badge bg-secondary"><i class="bi bi-arrow-down-up me-1"></i>Haz clic en cualquier columna para ordenar</span>
             <small class="text-white-50">Total: {{ repuestos|length }} ítems</small>
         </div>
     </div>
@@ -254,117 +341,381 @@
             <table class="table table-hover mb-0 align-middle" id="tablaStockVacan">
                 <thead class="table-light">
                     <tr class="text-uppercase text-muted">
-                        <!-- COLUMNA 0: SKU PROV -->
-                        <th style="width: 7%;" class="sortable-th" onclick="ordenarTabla(0, 'str')">
+                        {% if puede_editar_masivo %}
+                        <th style="width: 2.5%;" class="chk-col-cell" title="Seleccionar todos">
+                            <input type="checkbox" class="form-check-input chk-stock" id="checkAllStock">
+                        </th>
+                        {% endif %}
+
+                        <!-- SKU PROV -->
+                        <th style="width: 7%;" class="sortable-th" onclick="ordenarTabla(this, 'str')">
                             SKU Prov <i class="bi bi-arrow-down-up sort-icon"></i>
                         </th>
                         
-                        <!-- COLUMNA 1: MAESTRO -->
-                        <th style="width: 7%;" class="sortable-th" onclick="ordenarTabla(1, 'str')">
+                        <!-- MAESTRO -->
+                        <th style="width: 7%;" class="sortable-th" onclick="ordenarTabla(this, 'str')">
                             Maestro <i class="bi bi-arrow-down-up sort-icon"></i>
                         </th>
                         
-                        <!-- COLUMNA 2: PROVEEDOR -->
-                        <th style="width: 10%;" class="sortable-th" onclick="ordenarTabla(2, 'str')">
+                        <!-- PROVEEDOR -->
+                        <th style="width: 10%;" class="sortable-th" onclick="ordenarTabla(this, 'str')">
                             Proveedor <i class="bi bi-arrow-down-up sort-icon"></i>
                         </th>
                         
-                        <!-- COLUMNA 3: DESCRIPCIÓN -->
-                        <th style="width: 18%;" class="sortable-th" onclick="ordenarTabla(3, 'str')">
+                        <!-- DESCRIPCIÓN -->
+                        <th style="width: {{ '16%' if puede_editar_masivo else '18%' }};" class="sortable-th" onclick="ordenarTabla(this, 'str')">
                             Descripción / Rubro <i class="bi bi-arrow-down-up sort-icon"></i>
                         </th>
                         
-                        <!-- COLUMNA 4: SUCURSAL -->
-                        <th style="width: 8%;" class="sortable-th" onclick="ordenarTabla(4, 'str')">
+                        <!-- SUCURSAL -->
+                        <th style="width: 8%;" class="sortable-th" onclick="ordenarTabla(this, 'str')">
                             Sucursal <i class="bi bi-arrow-down-up sort-icon"></i>
                         </th>
                         
-                        <!-- COLUMNA 5: UBICACIÓN -->
-                        <th style="width: 8%;" class="sortable-th" onclick="ordenarTabla(5, 'str')">
+                        <!-- UBICACIÓN -->
+                        <th style="width: 8%;" class="sortable-th" onclick="ordenarTabla(this, 'str')">
                             Ubicación <i class="bi bi-arrow-down-up sort-icon"></i>
                         </th>
                         
-                        <!-- COLUMNA 6: STOCK (NUMÉRICO) -->
-                        <th style="width: 5%;" class="text-center sortable-th" onclick="ordenarTabla(6, 'num')">
+                        <!-- STOCK (NUMÉRICO) -->
+                        <th style="width: 5%;" class="text-center sortable-th" onclick="ordenarTabla(this, 'num')">
                             Stock <i class="bi bi-arrow-down-up sort-icon"></i>
                         </th>
                         
-                        <!-- COLUMNA 7: COST S/I (MONEDA) -->
-                        <th style="width: 7%;" class="text-end sortable-th" onclick="ordenarTabla(7, 'currency')">
+                        <!-- COST S/I (MONEDA) -->
+                        <th style="width: 7%;" class="text-end sortable-th" onclick="ordenarTabla(this, 'currency')">
                             Cost s/I <i class="bi bi-arrow-down-up sort-icon"></i>
                         </th>
                         
-                        <!-- COLUMNA 8: COST C/I (MONEDA) -->
-                        <th style="width: 7%;" class="text-end text-danger sortable-th" onclick="ordenarTabla(8, 'currency')">
+                        <!-- COST C/I (MONEDA) -->
+                        <th style="width: 7%;" class="text-end text-danger sortable-th" onclick="ordenarTabla(this, 'currency')">
                             Cost c/I <i class="bi bi-arrow-down-up sort-icon"></i>
                         </th>
                         
-                        <!-- COLUMNA 9: VENT S/I (MONEDA) -->
-                        <th style="width: 7%;" class="text-end sortable-th" onclick="ordenarTabla(9, 'currency')">
+                        <!-- VENT S/I (MONEDA) -->
+                        <th style="width: 7%;" class="text-end sortable-th" onclick="ordenarTabla(this, 'currency')">
                             Vent s/I <i class="bi bi-arrow-down-up sort-icon"></i>
                         </th>
                         
-                        <!-- COLUMNA 10: VENT C/I (MONEDA) -->
-                        <th style="width: 8%;" class="text-end text-primary sortable-th" onclick="ordenarTabla(10, 'currency')">
+                        <!-- VENT C/I (MONEDA) -->
+                        <th style="width: {{ '7.5%' if puede_editar_masivo else '8%' }};" class="text-end text-primary sortable-th" onclick="ordenarTabla(this, 'currency')">
                             Vent c/I <i class="bi bi-arrow-down-up sort-icon"></i>
                         </th>
                         
-                        <!-- COLUMNA 11: ACCIONES (NO ORDENABLE) -->
+                        <!-- ACCIONES (NO ORDENABLE) -->
                         <th style="width: 8%;" class="text-center">Acción</th> 
                     </tr>
                 </thead>
                 <tbody>
                     {% for r in repuestos %}
-                    <tr>
-                        <td><span class="badge bg-dark w-100">{{ r.sku }}</span></td>
-                        <td><span class="badge bg-secondary w-100">{{ r.sku_vacan or '---' }}</span></td>
-                        <td class="text-truncate"><strong>{{ r.proveedor.razon_social if r.proveedor else 'S/D' }}</strong></td>
-                        <td class="desc-cell">
-                            <strong class="text-dark">{{ r.nombre }}</strong><br>
-                            <span class="text-pink fw-bold text-xs">{{ r.rubro or 'Gen.' }} > {{ r.subrubro or 'Gen.' }}</span>
+                    <tr data-id="{{ r.id }}">
+                        {% if puede_editar_masivo %}
+                        <td class="chk-col-cell">
+                            <input type="checkbox" class="form-check-input chk-stock chk-repuesto" value="{{ r.id }}">
                         </td>
-                        <td><i class="bi bi-geo-alt text-danger"></i> {{ r.sucursal.nombre if r.sucursal else 'S/D' }}</td>
-                        
-                        <!-- UBICACIÓN -->
-                        <td>
-                            {% if r.ubicacion %}
-                                <span class="badge bg-light text-dark border w-100 text-start">
-                                    <i class="bi bi-geo-fill text-danger"></i> {{ r.ubicacion }}
-                                </span>
-                            {% else %}
-                                <span class="text-muted small">-</span>
+                        {% endif %}
+
+                        <!-- SKU PROV -->
+                        <td data-sort="{{ r.sku }}">
+                            <span class="view-val"><span class="badge bg-dark w-100">{{ r.sku }}</span></span>
+                            {% if puede_editar_masivo %}
+                            <div class="edit-wrap d-none">
+                                <input type="text" class="inline-input text-uppercase fw-bold" data-field="sku" data-orig="{{ r.sku or '' }}" value="{{ r.sku or '' }}">
+                            </div>
                             {% endif %}
                         </td>
 
-                        <td class="text-center">
-                            <span class="badge {% if r.stock > 5 %}bg-success{% elif r.stock > 0 %}bg-warning text-dark{% else %}bg-danger{% endif %}">
-                                {{ r.stock }}
-                            </span>
+                        <!-- MAESTRO -->
+                        <td data-sort="{{ r.sku_vacan or '' }}">
+                            <span class="view-val"><span class="badge bg-secondary w-100">{{ r.sku_vacan or '---' }}</span></span>
+                            {% if puede_editar_masivo %}
+                            <div class="edit-wrap d-none">
+                                <input type="text" class="inline-input text-uppercase" data-field="sku_vacan" data-orig="{{ r.sku_vacan or '' }}" value="{{ r.sku_vacan or '' }}">
+                            </div>
+                            {% endif %}
+                        </td>
+
+                        <!-- PROVEEDOR -->
+                        <td class="text-truncate" data-sort="{{ r.proveedor.razon_social if r.proveedor else 'S/D' }}">
+                            <span class="view-val"><strong>{{ r.proveedor.razon_social if r.proveedor else 'S/D' }}</strong></span>
+                            {% if puede_editar_masivo %}
+                            <div class="edit-wrap d-none">
+                                {% if proveedores_disp %}
+                                <select class="inline-select" data-field="proveedor_id" data-orig="{{ r.proveedor_id or '' }}">
+                                    <option value="">S/D</option>
+                                    {% for p in proveedores_disp %}
+                                    <option value="{{ p.id }}" {% if r.proveedor_id == p.id %}selected{% endif %}>{{ p.razon_social }}</option>
+                                    {% endfor %}
+                                </select>
+                                {% else %}
+                                <small class="text-muted">{{ r.proveedor.razon_social if r.proveedor else 'S/D' }}</small>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                        </td>
+
+                        <!-- DESCRIPCIÓN / RUBRO -->
+                        <td class="desc-cell" data-sort="{{ r.nombre }}">
+                            <div class="view-val">
+                                <strong class="text-dark">{{ r.nombre }}</strong><br>
+                                <span class="text-pink fw-bold text-xs">{{ r.rubro or 'Gen.' }} > {{ r.subrubro or 'Gen.' }}</span>
+                            </div>
+                            {% if puede_editar_masivo %}
+                            <div class="edit-wrap d-none">
+                                <input type="text" class="inline-input fw-bold mb-1" data-field="nombre" data-orig="{{ r.nombre or '' }}" value="{{ r.nombre or '' }}" placeholder="Nombre">
+                                <div class="d-flex gap-1">
+                                    <input type="text" list="datalistRubros" class="inline-input" data-field="rubro" data-orig="{{ r.rubro or '' }}" value="{{ r.rubro or '' }}" placeholder="Rubro">
+                                    <input type="text" list="datalistSubrubros" class="inline-input" data-field="subrubro" data-orig="{{ r.subrubro or '' }}" value="{{ r.subrubro or '' }}" placeholder="Subrubro">
+                                </div>
+                            </div>
+                            {% endif %}
+                        </td>
+
+                        <!-- SUCURSAL -->
+                        <td data-sort="{{ r.sucursal.nombre if r.sucursal else 'S/D' }}">
+                            <i class="bi bi-geo-alt text-danger"></i> {{ r.sucursal.nombre if r.sucursal else 'S/D' }}
                         </td>
                         
-                        <td class="text-end text-danger">${{ "{:,.2f}".format(r.costo or 0) }}</td>
-                        <td class="text-end text-danger fw-bold">${{ "{:,.2f}".format((r.costo or 0) * 1.21) }}</td>
-                        <td class="text-end text-muted">${{ "{:,.2f}".format(r.precio or 0) }}</td>
-                        <td class="text-end text-primary fw-bold">${{ "{:,.2f}".format((r.precio or 0) * 1.21) }}</td>
+                        <!-- UBICACIÓN -->
+                        <td data-sort="{{ r.ubicacion or '' }}">
+                            <span class="view-val">
+                                {% if r.ubicacion %}
+                                    <span class="badge bg-light text-dark border w-100 text-start">
+                                        <i class="bi bi-geo-fill text-danger"></i> {{ r.ubicacion }}
+                                    </span>
+                                {% else %}
+                                    <span class="text-muted small">-</span>
+                                {% endif %}
+                            </span>
+                            {% if puede_editar_masivo %}
+                            <div class="edit-wrap d-none">
+                                <input type="text" class="inline-input" data-field="ubicacion" data-orig="{{ r.ubicacion or '' }}" value="{{ r.ubicacion or '' }}" placeholder="Estant.">
+                            </div>
+                            {% endif %}
+                        </td>
 
+                        <!-- STOCK -->
+                        <td class="text-center" data-sort="{{ r.stock or 0 }}">
+                            <span class="view-val">
+                                <span class="badge {% if r.stock > 5 %}bg-success{% elif r.stock > 0 %}bg-warning text-dark{% else %}bg-danger{% endif %}">
+                                    {{ r.stock }}
+                                </span>
+                            </span>
+                            {% if puede_editar_masivo %}
+                            <div class="edit-wrap d-none">
+                                <input type="number" step="1" class="inline-input text-center fw-bold" data-field="stock" data-orig="{{ r.stock or 0 }}" value="{{ r.stock or 0 }}">
+                            </div>
+                            {% endif %}
+                        </td>
+                        
+                        <!-- COSTO S/I -->
+                        <td class="text-end text-danger" data-sort="{{ r.costo or 0 }}">
+                            <span class="view-val">${{ "{:,.2f}".format(r.costo or 0) }}</span>
+                            {% if puede_editar_masivo %}
+                            <div class="edit-wrap d-none">
+                                <input type="number" step="0.01" min="0" class="inline-input text-end text-danger" data-field="costo" data-orig="{{ '%.2f'|format(r.costo or 0) }}" value="{{ '%.2f'|format(r.costo or 0) }}">
+                            </div>
+                            {% endif %}
+                        </td>
+
+                        <!-- COSTO C/I -->
+                        <td class="text-end text-danger fw-bold" data-sort="{{ (r.costo or 0) * 1.21 }}">
+                            <span class="view-val">${{ "{:,.2f}".format((r.costo or 0) * 1.21) }}</span>
+                            {% if puede_editar_masivo %}
+                            <div class="edit-wrap d-none">
+                                <input type="number" step="0.01" min="0" class="inline-input text-end text-danger fw-bold" data-field="costo_ci" data-orig="{{ '%.2f'|format((r.costo or 0) * 1.21) }}" value="{{ '%.2f'|format((r.costo or 0) * 1.21) }}">
+                            </div>
+                            {% endif %}
+                        </td>
+
+                        <!-- VENTA S/I -->
+                        <td class="text-end text-muted" data-sort="{{ r.precio or 0 }}">
+                            <span class="view-val">${{ "{:,.2f}".format(r.precio or 0) }}</span>
+                            {% if puede_editar_masivo %}
+                            <div class="edit-wrap d-none">
+                                <input type="number" step="0.01" min="0" class="inline-input text-end" data-field="precio" data-orig="{{ '%.2f'|format(r.precio or 0) }}" value="{{ '%.2f'|format(r.precio or 0) }}">
+                            </div>
+                            {% endif %}
+                        </td>
+
+                        <!-- VENTA C/I -->
+                        <td class="text-end text-primary fw-bold" data-sort="{{ (r.precio or 0) * 1.21 }}">
+                            <span class="view-val">${{ "{:,.2f}".format((r.precio or 0) * 1.21) }}</span>
+                            {% if puede_editar_masivo %}
+                            <div class="edit-wrap d-none">
+                                <input type="number" step="0.01" min="0" class="inline-input text-end text-primary fw-bold" data-field="precio_ci" data-orig="{{ '%.2f'|format((r.precio or 0) * 1.21) }}" value="{{ '%.2f'|format((r.precio or 0) * 1.21) }}">
+                            </div>
+                            {% endif %}
+                        </td>
+
+                        <!-- ACCIONES -->
                         <td class="text-center">
                             <div class="btn-group shadow-sm">
                                 <a href="{{ url_for('inventory.catalogos_proveedores', id=r.id) }}" class="btn btn-xs btn-info text-white" title="Comparar"><i class="bi bi-search"></i></a>
                                 <a href="{{ url_for('inventory.historial_precios', id=r.id) }}" class="btn btn-xs btn-dark" title="Historial"><i class="bi bi-clock"></i></a>
-                                {% if current_user.rol in ['admin', 'superadmin','vendedor' ] %}
+                                {% if puede_editar_masivo %}
                                     <a href="{{ url_for('inventory.editar_repuesto', id=r.id) }}" class="btn btn-xs btn-primary" title="Editar"><i class="bi bi-pencil"></i></a>
                                 {% endif %}
                             </div>
                         </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="12" class="text-center py-5 text-muted small italic">No se encontraron artículos.</td></tr>
+                    <tr><td colspan="{{ 13 if puede_editar_masivo else 12 }}" class="text-center py-5 text-muted small italic">No se encontraron artículos.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
     </div>
 </div>
+
+{% if puede_editar_masivo %}
+<!-- DATALISTS DE APOYO PARA RUBRO Y SUBRUBRO -->
+<datalist id="datalistRubros">
+    {% for rub in rubros_list %}
+    <option value="{{ rub }}">
+    {% endfor %}
+</datalist>
+<datalist id="datalistSubrubros">
+    {% for sub in subrubros_list %}
+    <option value="{{ sub }}">
+    {% endfor %}
+</datalist>
+
+<!-- BARRA FLOTANTE DE SELECCIÓN MÚLTIPLE -->
+<div id="bulkToolbar" class="card bg-dark text-white shadow-lg sticky-bulk-bar mt-3 d-none">
+    <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-pink text-white px-2 py-1" style="background-color: var(--vacan-pink) !important;">
+                <span id="bulkSelectedCount">0</span> seleccionados
+            </span>
+            <small class="text-white-50">Aplicar cambios en lote a los repuestos tildados</small>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-light" onclick="limpiarSeleccionMasiva()">
+                <i class="bi bi-x-circle me-1"></i> Quitar selección
+            </button>
+            <button type="button" class="btn btn-sm btn-vacan fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalEdicionMasiva">
+                <i class="bi bi-sliders2 me-1"></i> Modificar Seleccionados
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL DE EDICIÓN MASIVA EN LOTE -->
+<div class="modal fade" id="modalEdicionMasiva" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-dark text-white" style="border-bottom: 3px solid var(--vacan-pink);">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0">
+                        <i class="bi bi-layers-fill text-pink me-2"></i>Modificación Masiva de Repuestos
+                    </h5>
+                    <small class="text-white-50">Solo se actualizarán los campos que completes. Los demás quedan intactos.</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-3">
+                <div class="alert alert-dark py-2 px-3 d-flex justify-content-between align-items-center mb-3">
+                    <span class="small fw-bold"><i class="bi bi-check2-square text-pink me-1"></i> Repuestos alcanzados por el cambio:</span>
+                    <span class="badge" style="background-color: var(--vacan-pink);"><span id="modalBulkCount">0</span> ítems</span>
+                </div>
+
+                <div id="bulkModalFeedback"></div>
+
+                <div class="row g-3">
+                    <!-- BLOQUE STOCK -->
+                    <div class="col-md-4">
+                        <div class="border rounded p-2 h-100 bg-light">
+                            <label class="form-label fw-bold small text-uppercase text-dark mb-1">
+                                <i class="bi bi-box-seam text-success me-1"></i> Stock
+                            </label>
+                            <select id="bulkStockModo" class="form-select form-select-sm mb-2">
+                                <option value="">-- Sin cambios --</option>
+                                <option value="sumar">Sumar / Restar (+/-)</option>
+                                <option value="fijar">Fijar cantidad exacta</option>
+                            </select>
+                            <input type="number" step="1" id="bulkStockValor" class="form-control form-control-sm" placeholder="Ej: 5 o -2" disabled>
+                        </div>
+                    </div>
+
+                    <!-- BLOQUE COSTO -->
+                    <div class="col-md-4">
+                        <div class="border rounded p-2 h-100 bg-light">
+                            <label class="form-label fw-bold small text-uppercase text-danger mb-1">
+                                <i class="bi bi-currency-dollar me-1"></i> Costo (s/IVA)
+                            </label>
+                            <select id="bulkCostoModo" class="form-select form-select-sm mb-2">
+                                <option value="">-- Sin cambios --</option>
+                                <option value="porcentaje">Ajustar por % (+/-)</option>
+                                <option value="fijar">Fijar monto exacto ($)</option>
+                            </select>
+                            <input type="number" step="0.01" id="bulkCostoValor" class="form-control form-control-sm" placeholder="Ej: 15 (%) o 8500 ($)" disabled>
+                        </div>
+                    </div>
+
+                    <!-- BLOQUE PRECIO VENTA -->
+                    <div class="col-md-4">
+                        <div class="border rounded p-2 h-100 bg-light">
+                            <label class="form-label fw-bold small text-uppercase text-primary mb-1">
+                                <i class="bi bi-tag-fill me-1"></i> Precio Venta (s/IVA)
+                            </label>
+                            <select id="bulkPrecioModo" class="form-select form-select-sm mb-2">
+                                <option value="">-- Sin cambios --</option>
+                                <option value="porcentaje">Ajustar por % (+/-)</option>
+                                <option value="margen_costo">Costo + Margen (%)</option>
+                                <option value="fijar">Fijar monto exacto ($)</option>
+                            </select>
+                            <input type="number" step="0.01" id="bulkPrecioValor" class="form-control form-control-sm" placeholder="Ej: 10 (%) o 45 (margen)" disabled>
+                        </div>
+                    </div>
+
+                    <!-- BLOQUE DATOS DE CATÁLOGO -->
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small text-uppercase mb-1">Ubicación / Estantería</label>
+                        <input type="text" id="bulkUbicacion" class="form-control form-control-sm" placeholder="Sin cambios (ej: EST-A2)">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small text-uppercase mb-1">Rubro</label>
+                        <input type="text" id="bulkRubro" list="datalistRubros" class="form-control form-control-sm text-uppercase" placeholder="Sin cambios">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small text-uppercase mb-1">Sub-rubro</label>
+                        <input type="text" id="bulkSubrubro" list="datalistSubrubros" class="form-control form-control-sm text-uppercase" placeholder="Sin cambios">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-uppercase mb-1">Proveedor</label>
+                        <select id="bulkProveedorId" class="form-select form-select-sm">
+                            <option value="">-- Sin cambios --</option>
+                            {% for p in proveedores_disp %}
+                            <option value="{{ p.id }}">{{ p.razon_social }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-uppercase mb-1">Sucursal</label>
+                        <select id="bulkSucursalId" class="form-select form-select-sm">
+                            <option value="">-- Sin cambios --</option>
+                            {% for suc in sucursales_list %}
+                            <option value="{{ suc.id }}">{{ suc.nombre }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" id="btnConfirmarBulk" class="btn btn-sm btn-vacan fw-bold px-4" onclick="aplicarEdicionMasivaLote()">
+                    <i class="bi bi-check2-circle me-1"></i> Aplicar Cambios
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
 
 <script>
 function buscarAfuera(query) {
@@ -386,13 +737,15 @@ function buscarAfuera(query) {
 // =================================================================
 let ordenActual = { columna: -1, asc: true };
 
-function ordenarTabla(colIdx, tipo) {
+function ordenarTabla(thEl, tipo) {
     const table = document.getElementById("tablaStockVacan");
     const tbody = table.querySelector("tbody");
     const rows = Array.from(tbody.querySelectorAll("tr"));
 
     // Si la tabla está vacía o tiene el mensaje de "No se encontraron artículos", no hace nada
     if (rows.length === 1 && rows[0].querySelector("td[colspan]")) return;
+
+    const colIdx = thEl.cellIndex;
 
     // Determinar dirección: si toca la misma columna invierte; si es nueva, empieza ascendente
     let asc = true;
@@ -411,16 +764,13 @@ function ordenarTabla(colIdx, tipo) {
         }
     });
 
-    const thActivo = ths[colIdx];
-    if (thActivo) {
-        thActivo.classList.add("active-sort");
-        const icon = thActivo.querySelector(".sort-icon");
-        if (icon) {
-            if (tipo === 'num' || tipo === 'currency') {
-                icon.className = asc ? "bi bi-sort-numeric-down sort-icon" : "bi bi-sort-numeric-up-alt sort-icon";
-            } else {
-                icon.className = asc ? "bi bi-sort-alpha-down sort-icon" : "bi bi-sort-alpha-up-alt sort-icon";
-            }
+    thEl.classList.add("active-sort");
+    const icon = thEl.querySelector(".sort-icon");
+    if (icon) {
+        if (tipo === 'num' || tipo === 'currency') {
+            icon.className = asc ? "bi bi-sort-numeric-down sort-icon" : "bi bi-sort-numeric-up-alt sort-icon";
+        } else {
+            icon.className = asc ? "bi bi-sort-alpha-down sort-icon" : "bi bi-sort-alpha-up-alt sort-icon";
         }
     }
 
@@ -430,22 +780,334 @@ function ordenarTabla(colIdx, tipo) {
         const cellB = rowB.children[colIdx];
         if (!cellA || !cellB) return 0;
 
-        let valA = cellA.innerText.trim();
-        let valB = cellB.innerText.trim();
+        let valA = (cellA.dataset.sort !== undefined ? cellA.dataset.sort : cellA.innerText).trim();
+        let valB = (cellB.dataset.sort !== undefined ? cellB.dataset.sort : cellB.innerText).trim();
 
         if (tipo === 'num' || tipo === 'currency') {
-            // Limpiar símbolos de moneda, comas de miles y formatear punto decimal
             let numA = parseFloat(valA.replace(/[^0-9.-]+/g, "")) || 0;
             let numB = parseFloat(valB.replace(/[^0-9.-]+/g, "")) || 0;
             return asc ? numA - numB : numB - numA;
         } else {
-            // Comparación de texto alfabético
             return asc ? valA.localeCompare(valB, 'es', { numeric: true }) : valB.localeCompare(valA, 'es', { numeric: true });
         }
     });
 
     // Reinyectar filas ordenadas en el DOM
     rows.forEach(r => tbody.appendChild(r));
+}
+
+// =================================================================
+// SELECCIÓN MÚLTIPLE, EDICIÓN EN LOTE Y EDICIÓN RÁPIDA EN TABLA
+// =================================================================
+const ENDPOINT_EDICION_MASIVA = "{{ url_for('inventory.edicion_masiva_stock') }}";
+let ultimoCheckboxIdx = null;
+let modoEdicionRapida = false;
+
+function mostrarAlertaStock(mensaje, tipo = 'success', contenedorId = 'stockAlertContainer') {
+    const cont = document.getElementById(contenedorId);
+    if (!cont) return;
+    cont.innerHTML = `
+        <div class="alert alert-${tipo} alert-dismissible fade show py-2 px-3 shadow-sm small fw-bold" role="alert">
+            ${mensaje}
+            <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+        </div>
+    `;
+}
+
+function obtenerIdsSeleccionados() {
+    return Array.from(document.querySelectorAll('.chk-repuesto:checked')).map(cb => parseInt(cb.value, 10));
+}
+
+function actualizarBarraSeleccion() {
+    const checks = Array.from(document.querySelectorAll('.chk-repuesto'));
+    const seleccionados = checks.filter(cb => cb.checked);
+    const count = seleccionados.length;
+
+    const toolbar = document.getElementById('bulkToolbar');
+    const lblCount = document.getElementById('bulkSelectedCount');
+    const lblModalCount = document.getElementById('modalBulkCount');
+    const checkAll = document.getElementById('checkAllStock');
+
+    checks.forEach(cb => {
+        const tr = cb.closest('tr');
+        if (tr) tr.classList.toggle('row-selected', cb.checked);
+    });
+
+    if (lblCount) lblCount.textContent = count;
+    if (lblModalCount) lblModalCount.textContent = count;
+    if (toolbar) toolbar.classList.toggle('d-none', count === 0);
+    if (checkAll && checks.length > 0) {
+        checkAll.checked = count === checks.length;
+        checkAll.indeterminate = count > 0 && count < checks.length;
+    }
+}
+
+function limpiarSeleccionMasiva() {
+    document.querySelectorAll('.chk-repuesto').forEach(cb => cb.checked = false);
+    const checkAll = document.getElementById('checkAllStock');
+    if (checkAll) {
+        checkAll.checked = false;
+        checkAll.indeterminate = false;
+    }
+    ultimoCheckboxIdx = null;
+    actualizarBarraSeleccion();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const checkAll = document.getElementById('checkAllStock');
+    if (checkAll) {
+        checkAll.addEventListener('change', () => {
+            document.querySelectorAll('.chk-repuesto').forEach(cb => {
+                cb.checked = checkAll.checked;
+            });
+            actualizarBarraSeleccion();
+        });
+    }
+
+    const checks = Array.from(document.querySelectorAll('.chk-repuesto'));
+    checks.forEach((cb) => {
+        cb.addEventListener('click', (e) => {
+            const listaActual = Array.from(document.querySelectorAll('.chk-repuesto'));
+            const idxActual = listaActual.indexOf(cb);
+            if (e.shiftKey && ultimoCheckboxIdx !== null && idxActual !== -1) {
+                const inicio = Math.min(ultimoCheckboxIdx, idxActual);
+                const fin = Math.max(ultimoCheckboxIdx, idxActual);
+                for (let i = inicio; i <= fin; i++) {
+                    listaActual[i].checked = cb.checked;
+                }
+            }
+            ultimoCheckboxIdx = idxActual;
+            actualizarBarraSeleccion();
+        });
+    });
+
+    // Habilitar/deshabilitar inputs del modal según selector
+    const paresModal = [
+        ['bulkStockModo', 'bulkStockValor'],
+        ['bulkCostoModo', 'bulkCostoValor'],
+        ['bulkPrecioModo', 'bulkPrecioValor']
+    ];
+    paresModal.forEach(([selId, inpId]) => {
+        const sel = document.getElementById(selId);
+        const inp = document.getElementById(inpId);
+        if (sel && inp) {
+            sel.addEventListener('change', () => {
+                inp.disabled = !sel.value;
+                if (!sel.value) inp.value = '';
+                else inp.focus();
+            });
+        }
+    });
+
+    // Listeners para inputs de edición rápida en tabla
+    document.querySelectorAll('#tablaStockVacan tbody tr[data-id]').forEach(tr => {
+        const inputs = tr.querySelectorAll('.inline-input, .inline-select');
+        const inpCosto = tr.querySelector('[data-field="costo"]');
+        const inpCostoCI = tr.querySelector('[data-field="costo_ci"]');
+        const inpPrecio = tr.querySelector('[data-field="precio"]');
+        const inpPrecioCI = tr.querySelector('[data-field="precio_ci"]');
+
+        if (inpCosto && inpCostoCI) {
+            inpCosto.addEventListener('input', () => {
+                const v = parseFloat(inpCosto.value);
+                if (!isNaN(v)) inpCostoCI.value = (v * 1.21).toFixed(2);
+            });
+            inpCostoCI.addEventListener('input', () => {
+                const v = parseFloat(inpCostoCI.value);
+                if (!isNaN(v)) inpCosto.value = (v / 1.21).toFixed(2);
+            });
+        }
+
+        if (inpPrecio && inpPrecioCI) {
+            inpPrecio.addEventListener('input', () => {
+                const v = parseFloat(inpPrecio.value);
+                if (!isNaN(v)) inpPrecioCI.value = (v * 1.21).toFixed(2);
+            });
+            inpPrecioCI.addEventListener('input', () => {
+                const v = parseFloat(inpPrecioCI.value);
+                if (!isNaN(v)) inpPrecio.value = (v / 1.21).toFixed(2);
+            });
+        }
+
+        inputs.forEach(el => {
+            el.addEventListener('input', () => evaluarFilaModificada(tr));
+            el.addEventListener('change', () => evaluarFilaModificada(tr));
+        });
+    });
+});
+
+function evaluarFilaModificada(tr) {
+    const camposReales = tr.querySelectorAll('[data-field]:not([data-field="costo_ci"]):not([data-field="precio_ci"])');
+    let sucia = false;
+    camposReales.forEach(el => {
+        const orig = (el.dataset.orig ?? '').toString().trim();
+        const actual = (el.value ?? '').toString().trim();
+        if (el.type === 'number') {
+            const nOrig = parseFloat(orig) || 0;
+            const nAct = parseFloat(actual);
+            if (isNaN(nAct) || Math.abs(nOrig - nAct) > 0.0001) sucia = true;
+        } else if (orig !== actual) {
+            sucia = true;
+        }
+    });
+    tr.classList.toggle('row-dirty', sucia);
+    actualizarContadorInline();
+}
+
+function actualizarContadorInline() {
+    const cant = document.querySelectorAll('#tablaStockVacan tbody tr.row-dirty').length;
+    const lbl1 = document.getElementById('inlineDirtyCount');
+    const lbl2 = document.getElementById('inlineDirtyCountBtn');
+    const btn = document.getElementById('btnGuardarInline');
+    if (lbl1) lbl1.textContent = cant;
+    if (lbl2) lbl2.textContent = cant;
+    if (btn) btn.disabled = cant === 0;
+}
+
+function toggleEdicionRapida(forzarEstado = null) {
+    modoEdicionRapida = (forzarEstado !== null) ? forzarEstado : !modoEdicionRapida;
+    const saveBar = document.getElementById('inlineSaveBar');
+    const btnToggle = document.getElementById('btnToggleInlineEdit');
+
+    document.querySelectorAll('#tablaStockVacan tbody tr[data-id]').forEach(tr => {
+        tr.querySelectorAll('.view-val').forEach(el => el.classList.toggle('d-none', modoEdicionRapida));
+        tr.querySelectorAll('.edit-wrap').forEach(el => el.classList.toggle('d-none', !modoEdicionRapida));
+    });
+
+    if (saveBar) saveBar.classList.toggle('d-none', !modoEdicionRapida);
+    if (btnToggle) {
+        btnToggle.innerHTML = modoEdicionRapida
+            ? '<i class="bi bi-eye me-1 text-pink"></i> Salir de Edición Rápida'
+            : '<i class="bi bi-pencil-square me-1 text-pink"></i> Edición Rápida en Tabla';
+    }
+}
+
+function cancelarEdicionRapida() {
+    document.querySelectorAll('#tablaStockVacan tbody tr[data-id]').forEach(tr => {
+        tr.querySelectorAll('[data-field]').forEach(el => {
+            el.value = el.dataset.orig ?? '';
+        });
+        tr.classList.remove('row-dirty');
+    });
+    actualizarContadorInline();
+    toggleEdicionRapida(false);
+}
+
+async function guardarEdicionRapida() {
+    const filas = Array.from(document.querySelectorAll('#tablaStockVacan tbody tr.row-dirty'));
+    if (filas.length === 0) return;
+
+    const items = filas.map(tr => {
+        const obj = { id: parseInt(tr.dataset.id, 10) };
+        tr.querySelectorAll('[data-field]:not([data-field="costo_ci"]):not([data-field="precio_ci"])').forEach(el => {
+            obj[el.dataset.field] = el.value;
+        });
+        return obj;
+    });
+
+    const btn = document.getElementById('btnGuardarInline');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Guardando...';
+    }
+
+    try {
+        const resp = await fetch(ENDPOINT_EDICION_MASIVA, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ modo: 'inline', items })
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'ok') {
+            throw new Error(data.message || 'No se pudieron guardar los cambios.');
+        }
+        mostrarAlertaStock(`<i class="bi bi-check-circle-fill me-1"></i> ${data.message}`, 'success');
+        setTimeout(() => window.location.reload(), 650);
+    } catch (err) {
+        mostrarAlertaStock(`<i class="bi bi-exclamation-triangle-fill me-1"></i> Error: ${err.message}`, 'danger');
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = `<i class="bi bi-check2-all me-1"></i> Guardar Cambios (<span id="inlineDirtyCountBtn">${filas.length}</span>)`;
+        }
+    }
+}
+
+async function aplicarEdicionMasivaLote() {
+    const ids = obtenerIdsSeleccionados();
+    if (ids.length === 0) {
+        mostrarAlertaStock('Seleccioná al menos un repuesto.', 'warning', 'bulkModalFeedback');
+        return;
+    }
+
+    const stockModo = document.getElementById('bulkStockModo').value;
+    const stockVal = document.getElementById('bulkStockValor').value;
+    const costoModo = document.getElementById('bulkCostoModo').value;
+    const costoVal = document.getElementById('bulkCostoValor').value;
+    const precioModo = document.getElementById('bulkPrecioModo').value;
+    const precioVal = document.getElementById('bulkPrecioValor').value;
+
+    const ubicacion = document.getElementById('bulkUbicacion').value.trim();
+    const rubro = document.getElementById('bulkRubro').value.trim();
+    const subrubro = document.getElementById('bulkSubrubro').value.trim();
+    const proveedorId = document.getElementById('bulkProveedorId').value;
+    const sucursalId = document.getElementById('bulkSucursalId').value;
+
+    if ((stockModo && stockVal === '') || (costoModo && costoVal === '') || (precioModo && precioVal === '')) {
+        mostrarAlertaStock('Completá el valor numérico para las opciones seleccionadas.', 'warning', 'bulkModalFeedback');
+        return;
+    }
+
+    const cambios = {
+        stock_modo: stockModo || null,
+        stock_valor: stockVal !== '' ? parseFloat(stockVal) : null,
+        costo_modo: costoModo || null,
+        costo_valor: costoVal !== '' ? parseFloat(costoVal) : null,
+        precio_modo: precioModo || null,
+        precio_valor: precioVal !== '' ? parseFloat(precioVal) : null,
+        ubicacion: ubicacion || null,
+        rubro: rubro || null,
+        subrubro: subrubro || null,
+        proveedor_id: proveedorId ? parseInt(proveedorId, 10) : null,
+        sucursal_id: sucursalId ? parseInt(sucursalId, 10) : null
+    };
+
+    const hayAlgunCambio = Object.values(cambios).some(v => v !== null);
+    if (!hayAlgunCambio) {
+        mostrarAlertaStock('No indicaste ningún cambio para aplicar.', 'warning', 'bulkModalFeedback');
+        return;
+    }
+
+    const btn = document.getElementById('btnConfirmarBulk');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Aplicando...';
+    }
+
+    try {
+        const resp = await fetch(ENDPOINT_EDICION_MASIVA, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ modo: 'lote', ids, cambios })
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'ok') {
+            throw new Error(data.message || 'Error al aplicar la modificación masiva.');
+        }
+
+        const modalEl = document.getElementById('modalEdicionMasiva');
+        if (modalEl && typeof bootstrap !== 'undefined') {
+            const modalInst = bootstrap.Modal.getInstance(modalEl);
+            if (modalInst) modalInst.hide();
+        }
+        mostrarAlertaStock(`<i class="bi bi-check-circle-fill me-1"></i> ${data.message}`, 'success');
+        setTimeout(() => window.location.reload(), 650);
+    } catch (err) {
+        mostrarAlertaStock(`<i class="bi bi-exclamation-triangle-fill me-1"></i> ${err.message}`, 'danger', 'bulkModalFeedback');
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Aplicar Cambios';
+        }
+    }
 }
 </script>
 {% endblock %}

@@ -342,6 +342,174 @@ def editar_repuesto(id):
                            proveedores=proveedores) # <--- Variable enviada al HTML
     
 
+
+@inventory_bp.route('/repuestos/edicion-masiva', methods=['POST'])
+@login_required
+def edicion_masiva_stock():
+    if current_user.rol not in ['admin', 'superadmin', 'vendedor']:
+        return jsonify({'status': 'error', 'message': 'No tiene permisos para editar repuestos.'}), 403
+
+    data = request.get_json(silent=True) or {}
+    modo = data.get('modo', '').strip()
+    rol_actual = (getattr(current_user, 'rol', '') or '').strip().lower()
+    suc_usuario = getattr(current_user, 'sucursal_id', None)
+
+    try:
+        actualizados = 0
+
+        if modo == 'inline':
+            items = data.get('items') or []
+            if not items:
+                return jsonify({'status': 'error', 'message': 'No hay cambios para guardar.'}), 400
+
+            for item in items:
+                rep_id = item.get('id')
+                if not rep_id:
+                    continue
+                rep = Repuesto.query.get(int(rep_id))
+                if not rep:
+                    continue
+
+                if rol_actual != 'superadmin' and suc_usuario and rep.sucursal_id != suc_usuario:
+                    return jsonify({
+                        'status': 'error',
+                        'message': f'Sin permiso para editar el repuesto {rep.sku} (pertenece a otra sucursal).'
+                    }), 403
+
+                costo_ant = float(rep.costo or 0)
+                precio_ant = float(rep.precio or 0)
+
+                if 'sku' in item and str(item['sku']).strip():
+                    rep.sku = str(item['sku']).strip().upper()
+                if 'sku_vacan' in item:
+                    rep.sku_vacan = str(item['sku_vacan'] or '').strip().upper() or None
+                if 'nombre' in item and str(item['nombre']).strip():
+                    rep.nombre = str(item['nombre']).strip().upper()
+                if 'rubro' in item:
+                    rep.rubro = str(item['rubro'] or '').strip().upper() or None
+                if 'subrubro' in item:
+                    rep.subrubro = str(item['subrubro'] or '').strip().upper() or None
+                if 'ubicacion' in item:
+                    rep.ubicacion = str(item['ubicacion'] or '').strip() or None
+                if 'proveedor_id' in item:
+                    prov_val = item.get('proveedor_id')
+                    rep.proveedor_id = int(prov_val) if str(prov_val or '').strip() else None
+                if 'stock' in item and str(item['stock']).strip() != '':
+                    rep.stock = int(round(float(item['stock'])))
+
+                nuevo_costo = round(float(item['costo']), 2) if ('costo' in item and str(item['costo']).strip() != '') else costo_ant
+                nuevo_precio = round(float(item['precio']), 2) if ('precio' in item and str(item['precio']).strip() != '') else precio_ant
+
+                if abs(nuevo_costo - costo_ant) > 0.001 or abs(nuevo_precio - precio_ant) > 0.001:
+                    db.session.add(HistorialPrecio(
+                        repuesto=rep,
+                        costo_anterior=costo_ant,
+                        costo_nuevo=nuevo_costo,
+                        precio_anterior=precio_ant,
+                        precio_nuevo=nuevo_precio,
+                        usuario_id=current_user.id
+                    ))
+
+                rep.costo = nuevo_costo
+                rep.precio = nuevo_precio
+                actualizados += 1
+
+        elif modo == 'lote':
+            ids = data.get('ids') or []
+            cambios = data.get('cambios') or {}
+            if not ids:
+                return jsonify({'status': 'error', 'message': 'Debe seleccionar al menos un repuesto.'}), 400
+
+            repuestos_sel = Repuesto.query.filter(Repuesto.id.in_([int(i) for i in ids])).all()
+            if not repuestos_sel:
+                return jsonify({'status': 'error', 'message': 'No se encontraron repuestos seleccionados.'}), 404
+
+            stock_modo = cambios.get('stock_modo')
+            stock_valor = cambios.get('stock_valor')
+            costo_modo = cambios.get('costo_modo')
+            costo_valor = cambios.get('costo_valor')
+            precio_modo = cambios.get('precio_modo')
+            precio_valor = cambios.get('precio_valor')
+            ubicacion = cambios.get('ubicacion')
+            rubro = cambios.get('rubro')
+            subrubro = cambios.get('subrubro')
+            proveedor_id = cambios.get('proveedor_id')
+            sucursal_id = cambios.get('sucursal_id')
+
+            for rep in repuestos_sel:
+                if rol_actual != 'superadmin' and suc_usuario and rep.sucursal_id != suc_usuario:
+                    return jsonify({
+                        'status': 'error',
+                        'message': f'Sin permiso para editar el repuesto {rep.sku} (pertenece a otra sucursal).'
+                    }), 403
+
+                costo_ant = float(rep.costo or 0)
+                precio_ant = float(rep.precio or 0)
+                nuevo_costo = costo_ant
+                nuevo_precio = precio_ant
+
+                # 1. Stock
+                if stock_modo == 'sumar' and stock_valor is not None:
+                    rep.stock = int(rep.stock or 0) + int(round(float(stock_valor)))
+                elif stock_modo == 'fijar' and stock_valor is not None:
+                    rep.stock = int(round(float(stock_valor)))
+
+                # 2. Costo (se calcula primero por si el precio usa margen sobre costo)
+                if costo_modo == 'porcentaje' and costo_valor is not None:
+                    nuevo_costo = round(max(costo_ant * (1.0 + float(costo_valor) / 100.0), 0.0), 2)
+                elif costo_modo == 'fijar' and costo_valor is not None:
+                    nuevo_costo = round(max(float(costo_valor), 0.0), 2)
+
+                # 3. Precio
+                if precio_modo == 'porcentaje' and precio_valor is not None:
+                    nuevo_precio = round(max(precio_ant * (1.0 + float(precio_valor) / 100.0), 0.0), 2)
+                elif precio_modo == 'margen_costo' and precio_valor is not None:
+                    nuevo_precio = round(max(nuevo_costo * (1.0 + float(precio_valor) / 100.0), 0.0), 2)
+                elif precio_modo == 'fijar' and precio_valor is not None:
+                    nuevo_precio = round(max(float(precio_valor), 0.0), 2)
+
+                if abs(nuevo_costo - costo_ant) > 0.001 or abs(nuevo_precio - precio_ant) > 0.001:
+                    db.session.add(HistorialPrecio(
+                        repuesto=rep,
+                        costo_anterior=costo_ant,
+                        costo_nuevo=nuevo_costo,
+                        precio_anterior=precio_ant,
+                        precio_nuevo=nuevo_precio,
+                        usuario_id=current_user.id
+                    ))
+
+                rep.costo = nuevo_costo
+                rep.precio = nuevo_precio
+
+                # 4. Datos de catálogo
+                if ubicacion is not None and str(ubicacion).strip() != '':
+                    rep.ubicacion = str(ubicacion).strip()
+                if rubro is not None and str(rubro).strip() != '':
+                    rep.rubro = str(rubro).strip().upper()
+                if subrubro is not None and str(subrubro).strip() != '':
+                    rep.subrubro = str(subrubro).strip().upper()
+                if proveedor_id:
+                    rep.proveedor_id = int(proveedor_id)
+                if sucursal_id:
+                    rep.sucursal_id = int(sucursal_id)
+
+                actualizados += 1
+        else:
+            return jsonify({'status': 'error', 'message': 'Modo de edición inválido.'}), 400
+
+        db.session.commit()
+        return jsonify({
+            'status': 'ok',
+            'message': f'Se actualizaron {actualizados} repuesto(s) correctamente.',
+            'actualizados': actualizados
+        })
+
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
+
+
 from sqlalchemy import or_ # Importamos 'or_' para búsquedas múltiples
 
 from sqlalchemy import or_, and_ # <--- Asegúrate de agregar and_ aquí
