@@ -213,8 +213,8 @@
                     <select id="pago_caja_id" class="form-select form-select-sm border-dark">
                         {% for c in cajas %}
                             {% if c.activo is not defined or c.activo %}
-                            <option value="{{ c.id }}" data-nombre="{{ c.nombre }}">
-                                {{ c.nombre }} (Sald: ${{ "{:,.0f}".format(c.saldo_actual) }})
+                            <option value="{{ c.id }}" data-nombre="{{ c.nombre }}" data-tipo="{{ c.tipo or 'FISICA' }}">
+                                {{ c.nombre }} ({{ 'Virtual' if c.tipo == 'VIRTUAL' else 'Física' }} - Sald: ${{ "{:,.0f}".format(c.saldo_actual) }})
                             </option>
                             {% endif %}
                         {% endfor %}
@@ -609,7 +609,8 @@ function agregarPagoABolsa() {
         medio: medio,
         monto: monto,
         caja_id: (medio !== 'CTA_CTE') ? selCaja.value : null,
-        caja_nombre: (medio !== 'CTA_CTE') ? selCaja.options[selCaja.selectedIndex].getAttribute('data-nombre') : 'A CUENTA'
+        caja_nombre: (medio !== 'CTA_CTE') ? selCaja.options[selCaja.selectedIndex].getAttribute('data-nombre') : 'A CUENTA',
+        caja_tipo: (medio !== 'CTA_CTE') ? (selCaja.options[selCaja.selectedIndex].getAttribute('data-tipo') || 'FISICA').toUpperCase() : null
     };
 
     if (medio === 'CHEQUE') {
@@ -850,6 +851,24 @@ async function enviarVentaVacan() {
         alert("⚠️ No se puede finalizar: La venta incluye un saldo a Cuenta Corriente y no hay ningún Cliente seleccionado.");
         document.getElementById('card_seleccion_cliente').classList.add('border-danger', 'border-2');
         return;
+    }
+
+    for (const p of bolsaPagos) {
+        if (p.medio === 'EFECTIVO' && p.caja_tipo === 'VIRTUAL') {
+            const seguir = confirm(
+                `⚠️ ATENCIÓN: Está cobrando EFECTIVO en una Cuenta Virtual (${p.caja_nombre}).\n\n` +
+                `• Aceptar (OK): Graba igual en esa cuenta.\n` +
+                `• Cancelar: Vuelve atrás para cambiar la Caja o el Medio de pago.`
+            );
+            if (!seguir) return;
+        } else if (['TRANSFERENCIA', 'TARJETA_DEBITO', 'TARJETA_CREDITO'].includes(p.medio) && p.caja_tipo === 'FISICA') {
+            const seguir = confirm(
+                `⚠️ ATENCIÓN: Está cobrando ${p.medio.replace('_', ' ')} en una Caja Física (${p.caja_nombre}).\n\n` +
+                `• Aceptar (OK): Graba igual en esa caja.\n` +
+                `• Cancelar: Vuelve atrás para cambiar la Cuenta Virtual o el Medio de pago.`
+            );
+            if (!seguir) return;
+        }
     }
 
     const payload = {

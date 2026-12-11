@@ -362,8 +362,8 @@
                             <select id="sel_caja_cli" class="form-select border-dark">
                                 {% for caja in cajas %}
                                     {% if caja.activo is not defined or caja.activo %}
-                                    <option value="{{ caja.id }}" data-nombre="{{ caja.nombre }}">
-                                        {{ caja.nombre }} (Saldo: ${{ "{:,.2f}".format(caja.saldo_actual) }})
+                                    <option value="{{ caja.id }}" data-nombre="{{ caja.nombre }}" data-tipo="{{ caja.tipo or 'FISICA' }}">
+                                        {{ caja.nombre }} ({{ 'Virtual' if caja.tipo == 'VIRTUAL' else 'Física' }} - Saldo: ${{ "{:,.2f}".format(caja.saldo_actual) }})
                                     </option>
                                     {% endif %}
                                 {% endfor %}
@@ -658,6 +658,7 @@ function agregarMedioACobranza() {
     let item = {
         caja_id: (medio === 'RETENCION') ? null : caja.value,
         caja_nombre: (medio === 'RETENCION') ? 'CRÉDITO FISCAL' : caja.options[caja.selectedIndex].getAttribute('data-nombre'),
+        caja_tipo: (medio === 'RETENCION') ? null : (caja.options[caja.selectedIndex].getAttribute('data-tipo') || 'FISICA').toUpperCase(),
         medio: medio,
         monto: monto
     };
@@ -736,6 +737,24 @@ function dibujarBolsa() {
 
 async function confirmarCobranzaFinal() {
     if (bolsaCobros.length === 0) return alert("Cargue algún pago.");
+
+    for (const p of bolsaCobros) {
+        if (p.medio === 'EFECTIVO' && p.caja_tipo === 'VIRTUAL') {
+            const seguir = confirm(
+                `⚠️ ATENCIÓN: Está cobrando EFECTIVO en una Cuenta Virtual (${p.caja_nombre}).\n\n` +
+                `• Aceptar (OK): Graba igual en esa cuenta.\n` +
+                `• Cancelar: Vuelve atrás para cambiar la Caja o el Medio de cobro.`
+            );
+            if (!seguir) return;
+        } else if (['TRANSFERENCIA', 'TARJETA_DEBITO', 'TARJETA_CREDITO'].includes(p.medio) && p.caja_tipo === 'FISICA') {
+            const seguir = confirm(
+                `⚠️ ATENCIÓN: Está cobrando ${p.medio.replace('_', ' ')} en una Caja Física (${p.caja_nombre}).\n\n` +
+                `• Aceptar (OK): Graba igual en esa caja.\n` +
+                `• Cancelar: Vuelve atrás para cambiar la Cuenta Virtual o el Medio de cobro.`
+            );
+            if (!seguir) return;
+        }
+    }
     
     // Armamos la lista de conciliaciones con montos específicos
     const conciliaciones = [];
