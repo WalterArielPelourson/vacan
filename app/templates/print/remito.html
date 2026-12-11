@@ -4,6 +4,11 @@
     <meta charset="UTF-8">
     {% set doc = venta if venta is defined and venta else presupuesto %}
     {% set es_presupuesto = (doc == presupuesto) or (venta is not defined) or (doc.estado is defined and doc.estado in ['PENDIENTE', 'CONVERTIDO', 'ANULADO', 'COTIZADO']) %}
+    {% set es_factura = (not es_presupuesto) and (doc.tipo_comprobante is defined and doc.tipo_comprobante == 'FACTURA') %}
+    {% set cond_iva_cli = (doc.cliente.condicion_iva if (doc.cliente and doc.cliente.condicion_iva) else '') | upper %}
+    {% set es_inscripto = ('INSCRIPTO' in cond_iva_cli) %}
+    {% set iva_doc = (doc.iva_porcentaje if doc.iva_porcentaje is defined and doc.iva_porcentaje else 0) | float %}
+    {% set discriminar_iva_21 = es_factura and es_inscripto %}
     <title>{{ 'Presupuesto' if es_presupuesto else 'Remito' }} Vacan #{{ doc.id }}</title>
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -250,7 +255,14 @@
 
                     {% for d in detalles_lista %}
                         {# Detectamos precio unitario sea de venta (precio_unitario) o de presupuesto (precio_pactado) #}
-                        {% set p_unit = d.precio_unitario if d.precio_unitario is defined else (d.precio_pactado if d.precio_pactado is defined else 0.0) %}
+                        {% set p_unit_raw = d.precio_unitario if d.precio_unitario is defined else (d.precio_pactado if d.precio_pactado is defined else 0.0) %}
+                        {% if discriminar_iva_21 %}
+                            {% set p_unit = (p_unit_raw / 1.21) if iva_doc == 0 else p_unit_raw %}
+                        {% elif es_factura and not es_inscripto and iva_doc > 0 %}
+                            {% set p_unit = p_unit_raw * (1 + (iva_doc / 100.0)) %}
+                        {% else %}
+                            {% set p_unit = p_unit_raw %}
+                        {% endif %}
                         {% set sub_linea = p_unit * d.cantidad %}
                         {% set ns.subtotal_bruto = ns.subtotal_bruto + sub_linea %}
                     <tr>
@@ -465,9 +477,9 @@
             <div class="col-5">
                 <table class="table table-bordered border-dark table-totales mb-0">
                     <tbody>
-                        <!-- Subtotal Bruto -->
+                        <!-- Subtotal Bruto / Neto -->
                         <tr>
-                            <td class="text-end bg-light"><strong>Subtotal Bruto:</strong></td>
+                            <td class="text-end bg-light"><strong>{{ 'Subtotal Neto:' if discriminar_iva_21 else 'Subtotal Bruto:' }}</strong></td>
                             <td class="text-end fw-bold" style="width: 45%;">
                                 ${{ "{:,.2f}".format(ns.subtotal_bruto) }}
                             </td>
@@ -477,7 +489,7 @@
                         {% set desc_porc = (doc.descuento_global if doc.descuento_global is defined and doc.descuento_global else (doc.descuento_porcentaje if doc.descuento_porcentaje is defined else 0)) | float %}
                         
                         {# Si no hay porcentaje en columna, deducirlo si el total es menor al subtotal #}
-                        {% if desc_porc == 0 and ns.subtotal_bruto is defined and doc.total and doc.total < ns.subtotal_bruto %}
+                        {% if desc_porc == 0 and not discriminar_iva_21 and ns.subtotal_bruto is defined and doc.total and doc.total < (ns.subtotal_bruto - 0.05) %}
                             {% set desc_monto = ns.subtotal_bruto - doc.total %}
                             {% set desc_porc = (desc_monto / ns.subtotal_bruto) * 100 if ns.subtotal_bruto > 0 else 0 %}
                         {% else %}
@@ -496,7 +508,7 @@
                         {% set rec_porc = (doc.recargo_global if doc.recargo_global is defined and doc.recargo_global else (doc.recargo_porcentaje if doc.recargo_porcentaje is defined else 0)) | float %}
                         
                         {# Si no hay porcentaje en columna, deducirlo si el total es mayor al subtotal (sin IVA) #}
-                        {% if rec_porc == 0 and ns.subtotal_bruto is defined and doc.total and doc.total > ns.subtotal_bruto and (not doc.iva_porcentaje or doc.tipo_comprobante == 'REMITO') %}
+                        {% if rec_porc == 0 and not discriminar_iva_21 and ns.subtotal_bruto is defined and doc.total and doc.total > (ns.subtotal_bruto + 0.05) and (not doc.iva_porcentaje or doc.tipo_comprobante == 'REMITO') %}
                             {% set rec_monto = doc.total - ns.subtotal_bruto %}
                             {% set rec_porc = (rec_monto / ns.subtotal_bruto) * 100 if ns.subtotal_bruto > 0 else 0 %}
                         {% else %}
@@ -512,9 +524,17 @@
 
 
                         <!-- 3. IVA (si aplica) -->
-                        {% set iva_porc = (doc.iva_porcentaje if doc.iva_porcentaje is defined and doc.iva_porcentaje else 0) | float %}
                         {% set base_imponible = (ns.subtotal_bruto - desc_monto + rec_monto) if ns.subtotal_bruto is defined else doc.total %}
-                        {% set iva_monto = (base_imponible * (iva_porc / 100.0)) if iva_porc > 0 else 0 %}
+                        {% if discriminar_iva_21 %}
+                            {% set iva_porc = iva_doc if iva_doc > 0 else 21.0 %}
+                            {% set iva_monto = (doc.total - base_imponible) if doc.total else (base_imponible * (iva_porc / 100.0)) %}
+                        {% elif es_factura and not es_inscripto %}
+                            {% set iva_porc = 0.0 %}
+                            {% set iva_monto = 0.0 %}
+                        {% else %}
+                            {% set iva_porc = iva_doc %}
+                            {% set iva_monto = (base_imponible * (iva_porc / 100.0)) if iva_porc > 0 else 0.0 %}
+                        {% endif %}
 
                         {% if iva_porc > 0 and iva_monto > 0 %}
                         <tr>
