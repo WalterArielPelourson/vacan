@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     {% set doc = venta if venta is defined and venta else presupuesto %}
     {% set es_presupuesto = (doc == presupuesto) or (venta is not defined) or (doc.estado is defined and doc.estado in ['PENDIENTE', 'CONVERTIDO', 'ANULADO', 'COTIZADO']) %}
+    {% set cli = cliente if (cliente is defined and cliente) else (doc.cliente if (doc and doc.cliente is defined and doc.cliente) else none) %}
+    {% set cli_nombre = cli.razon_social if (cli and cli.razon_social is defined and cli.razon_social) else ((cli.nombre ~ (' ' ~ cli.apellido if (cli.apellido is defined and cli.apellido) else '')) if (cli and cli.nombre is defined and cli.nombre) else 'Consumidor Final') %}
     <title>{{ 'Presupuesto' if es_presupuesto else 'Remito' }} Vacan #{{ doc.id }}</title>
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -164,19 +166,24 @@
                     <p class="mb-1">
                         <strong>Cliente:</strong> 
                         <span class="fw-bold fs-6">
-                            {{ (doc.cliente.nombre ~ ' ' ~ (doc.cliente.apellido or '')) if doc.cliente else 'Consumidor Final' }}
+                            {{ cli_nombre }}
                         </span>
                     </p>
+                    
+                        
+                        <strong>Localidad:</strong> {{ cli.localidad if (cli and cli.localidad is defined and cli.localidad) else (cli.direccion if (cli and cli.direccion is defined and cli.direccion) else '-') }}{% if cli and cli.provincia is defined and cli.provincia %} ({{ cli.provincia }}){% endif %}
+                    
+                    </p>
                     <p class="mb-0 small">
-                        <strong>Dirección:</strong> {{ doc.cliente.direccion if doc.cliente and doc.cliente.direccion else '-' }}
+                        <strong>Teléfono:</strong> {{ cli.telefono if (cli and cli.telefono is defined and cli.telefono) else '-' }}
                     </p>
                 </div>
                 <div class="col-5 text-end">
                     <p class="mb-1 small">
-                        <strong>CUIT / DNI:</strong> {{ doc.cliente.cuit if doc.cliente and doc.cliente.cuit else (doc.cliente.dni if doc.cliente and doc.cliente.dni else 'S/D') }}
+                        <strong>CUIT / DNI:</strong> {{ cli.cuit if (cli and cli.cuit is defined and cli.cuit) else (cli.dni if (cli and cli.dni is defined and cli.dni) else 'S/D') }}
                     </p>
                     <p class="mb-0 small">
-                        <strong>Condición IVA:</strong> {{ doc.cliente.condicion_iva if doc.cliente and doc.cliente.condicion_iva else 'Consumidor Final' }}
+                        <strong>Condición IVA:</strong> {{ cli.condicion_iva if (cli and cli.condicion_iva is defined and cli.condicion_iva) else 'Consumidor Final' }}
                     </p>
                 </div>
             </div>
@@ -207,7 +214,7 @@
                             {{ item.repuesto.sku if item.repuesto and item.repuesto.sku else (item.repuesto.codigo if item.repuesto and item.repuesto.codigo else 'MANUAL') }}
                         </td>
                         <td>
-                            <span class="fw-bold">{{ item.nombre_item }}</span>
+                            <span class="fw-bold">{{ item.nombre_item or (item.repuesto.nombre if item.repuesto else 'Ítem') }}</span>
                         </td>
                         <td class="text-end font-monospace">${{ "{:,.2f}".format(precio) }}</td>
                         <td class="text-end font-monospace fw-bold">${{ "{:,.2f}".format(sub_linea) }}</td>

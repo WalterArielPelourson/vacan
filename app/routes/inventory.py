@@ -1521,12 +1521,22 @@ def imprimir_remito(id):
 # ---------------------------------------------
 # 2. RUTA PARA IMPRIMIR PRESUPUESTO
 # ---------------------------------------------
+#@inventory_bp.route('/presupuestos/<int:id>/imprimir')
+#@login_required
+#def imprimir_presupuesto(id):
+#    presupuesto = Presupuesto.query.get_or_404(id)
+#    # Le pasamos "presupuesto" a la plantilla (se detectará automáticamente como Presupuesto con la 'X')
+#    return render_template('comprobante_impresion.html', presupuesto=presupuesto)
+
 @inventory_bp.route('/presupuestos/<int:id>/imprimir')
 @login_required
 def imprimir_presupuesto(id):
     presupuesto = Presupuesto.query.get_or_404(id)
-    # Le pasamos "presupuesto" a la plantilla (se detectará automáticamente como Presupuesto con la 'X')
-    return render_template('comprobante_impresion.html', presupuesto=presupuesto)
+    cliente = getattr(presupuesto, 'cliente', None)
+    if cliente is None and getattr(presupuesto, 'cliente_id', None):
+        cliente = Cliente.query.get(presupuesto.cliente_id)
+    # Le pasamos "presupuesto" y "cliente" a la plantilla
+    return render_template('comprobante_impresion.html', presupuesto=presupuesto, cliente=cliente)
 
 
 import math
