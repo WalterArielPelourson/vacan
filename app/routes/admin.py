@@ -287,12 +287,29 @@ def obtener_caja_autorizada(caja_id, solo_activas=True):
 @roles_required('admin', 'superadmin', 'vendedor')
 def reportes():
     # 1. CAPTURA DE PARÁMETROS DESDE LA URL
+    hoy_arg = get_argentina_time().date()
     sucursal_id = request.args.get('sucursal_id', type=int)
-    desde = request.args.get('desde')
-    hasta = request.args.get('hasta')
+    desde = request.args.get('desde', hoy_arg.replace(day=1).strftime('%Y-%m-%d'))
+    hasta = request.args.get('hasta', hoy_arg.strftime('%Y-%m-%d'))
     metodo_pago = request.args.get('metodo_pago')
     proveedor_id = request.args.get('proveedor_id', type=int)
     cliente_id = request.args.get('cliente_id', type=int) # <--- NUEVO: Filtro por Cliente
+
+    try:
+        desde_dt = datetime.strptime(desde, '%Y-%m-%d')
+    except Exception:
+        desde_dt = datetime.combine(hoy_arg.replace(day=1), datetime.min.time())
+        desde = desde_dt.strftime('%Y-%m-%d')
+
+    try:
+        hasta_dt = datetime.strptime(hasta + " 23:59:59", '%Y-%m-%d %H:%M:%S')
+    except Exception:
+        hasta_dt = datetime.combine(hoy_arg, datetime.max.time())
+        hasta = hoy_arg.strftime('%Y-%m-%d')
+
+    if hasta_dt < desde_dt:
+        hasta_dt = datetime.combine(desde_dt.date(), datetime.max.time())
+        hasta = desde_dt.strftime('%Y-%m-%d')
 
     # 2. CONSULTA BASE CON OPTIMIZACIÓN (Eager Loading)
     query_ventas = Venta.query.options(
@@ -312,11 +329,8 @@ def reportes():
     if cliente_id: # <--- NUEVO: Filtro por Cliente
         query_ventas = query_ventas.filter(Venta.cliente_id == cliente_id)
 
-    if desde:
-        query_ventas = query_ventas.filter(Venta.fecha >= datetime.strptime(desde, '%Y-%m-%d'))
-    
-    if hasta:
-        query_ventas = query_ventas.filter(Venta.fecha <= datetime.strptime(hasta + " 23:59:59", '%Y-%m-%d %H:%M:%S'))
+    query_ventas = query_ventas.filter(Venta.fecha >= desde_dt)
+    query_ventas = query_ventas.filter(Venta.fecha <= hasta_dt)
 
     # FILTRO DE PAGO (Lógica corregida de PagoVenta)
     if metodo_pago:
@@ -380,8 +394,7 @@ def reportes():
                                'metodo': metodo_pago, 
                                'prov_id': proveedor_id,
                                'cliente_id': cliente_id # <--- Guardamos estado del filtro
-                           })
-    
+                           })    
     
 from app.models import Cliente, Proveedor
 
