@@ -144,13 +144,17 @@
                 <tbody>
                     {% for m in movimientos %}
                     
-                    {# --- LÓGICA DE CÁLCULO DE DÍAS --- #}
+                    {# --- LÓGICA DE CÁLCULO DE DÍAS Y SALDO --- #}
                     {% set fecha_mov = m.fecha.date() %}
                     {% set dias_pasados = (hoy - fecha_mov).days %}
                     {% set dias_restantes = 30 - dias_pasados %}
+                    {% set v_tot = (m.venta.total or 0) if m.venta else 0 %}
+                    {% set v_pag = (m.venta.total_pagado or 0) if m.venta else 0 %}
+                    {% set v_pendiente = (v_tot - v_pag) | round(2) %}
+                    {% set venta_saldada = (m.venta and (m.venta.esta_pagada or v_pendiente <= 0.01)) %}
 
                     {# LÓGICA DE COLORES DE FILA MEJORADA PARA PAGOS PARCIALES #}
-                    <tr class="{% if m.venta_id and m.venta.esta_pagada %} table-success 
+                    <tr class="{% if m.venta_id and venta_saldada %} table-success 
                                {% elif m.monto > 0 %}
                                     {% if dias_pasados > 30 %} table-danger 
                                     {% else %} table-warning 
@@ -170,8 +174,8 @@
                             {{ m.descripcion }}
                             {% if m.venta_id %}
                                 <br><small class="text-muted text-uppercase">Remito #{{ m.venta_id }}</small>
-                                {% if m.venta.total_pagado > 0 and not m.venta.esta_pagada %}
-                                    <br><small class="text-success fw-bold">Abonado: ${{ "{:,.2f}".format(m.venta.total_pagado) }}</small>
+                                {% if v_pag > 0 and not venta_saldada %}
+                                    <br><small class="text-success fw-bold">Abonado: ${{ "{:,.2f}".format(v_pag) }}</small>
                                 {% endif %}
                             {% endif %}
                         </td>
@@ -204,7 +208,7 @@
 
                         <td class="text-center">
                             {% if m.monto > 0 and m.venta_id %}
-                                {% if m.venta.esta_pagada %}
+                                {% if venta_saldada %}
                                     <span class="badge bg-success"><i class="bi bi-check-all"></i> COMPROBANTE PAGO</span>
                                 {% else %}
                                     {% if dias_pasados > 30 %}
@@ -212,7 +216,7 @@
                                     {% else %}
                                         <span class="badge bg-dark">Plazo: {{ dias_restantes }} días</span>
                                     {% endif %}
-                                    <div class="mt-1 small fw-bold">Pendiente: ${{ "{:,.2f}".format(m.venta.total - m.venta.total_pagado) }}</div>
+                                    <div class="mt-1 small fw-bold">Pendiente: ${{ "{:,.2f}".format(v_pendiente) }}</div>
                                 {% endif %}
                             {% else %}
                                 <span class="text-muted small italic">Operación de Cobro</span>
@@ -454,27 +458,30 @@
                         <h6 class="fw-bold text-danger mb-2 text-uppercase">2. Aplicar Pago a Comprobantes</h6>
                         <div class="border rounded p-2 bg-light" style="max-height: 250px; overflow-y: auto;">
                             {% for m in movimientos %}
-                                {% if m.venta_id and not m.venta.esta_pagada %}
-                                <div class="row align-items-center border-bottom py-2 g-2">
-                                    <div class="col-7">
-                                        <div class="form-check">
-                                            <input class="form-check-input chk-venta" type="checkbox" value="{{ m.venta_id }}" id="v{{ m.venta_id }}" onchange="toggleMontoInput(this)">
-                                            <label class="form-check-label small" for="v{{ m.venta_id }}">
-                                                Remito #{{ m.venta_id }}<br>
-                                                <span class="text-muted">Pendiente: <strong>${{ "{:,.2f}".format(m.venta.total - m.venta.total_pagado) }}</strong></span>
-                                            </label>
+                                {% if m.venta_id and m.venta %}
+                                    {% set v_pend_conc = ((m.venta.total or 0) - (m.venta.total_pagado or 0)) | round(2) %}
+                                    {% if not m.venta.esta_pagada and v_pend_conc > 0.01 %}
+                                    <div class="row align-items-center border-bottom py-2 g-2">
+                                        <div class="col-7">
+                                            <div class="form-check">
+                                                <input class="form-check-input chk-venta" type="checkbox" value="{{ m.venta_id }}" id="v{{ m.venta_id }}" onchange="toggleMontoInput(this)">
+                                                <label class="form-check-label small" for="v{{ m.venta_id }}">
+                                                    Remito #{{ m.venta_id }}<br>
+                                                    <span class="text-muted">Pendiente: <strong>${{ "{:,.2f}".format(v_pend_conc) }}</strong></span>
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <div class="col-5">
+                                            <div class="input-group input-group-sm">
+                                                <span class="input-group-text">$</span>
+                                                <input type="number" step="0.01" class="form-control input-monto-aplicar" 
+                                                       id="monto_imputar{{ m.venta_id }}" 
+                                                       data-max="{{ v_pend_conc }}" 
+                                                       placeholder="0.00" disabled>
+                                            </div>
                                         </div>
                                     </div>
-                                    <div class="col-5">
-                                        <div class="input-group input-group-sm">
-                                            <span class="input-group-text">$</span>
-                                            <input type="number" step="0.01" class="form-control input-monto-aplicar" 
-                                                   id="monto_imputar{{ m.venta_id }}" 
-                                                   data-max="{{ m.venta.total - m.venta.total_pagado }}" 
-                                                   placeholder="0.00" disabled>
-                                        </div>
-                                    </div>
-                                </div>
+                                    {% endif %}
                                 {% endif %}
                             {% endfor %}
                         </div>

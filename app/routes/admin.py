@@ -1563,24 +1563,43 @@ def pago_compuesto_cliente(id):
         # -------------------------------------------------------------
         # 2. CONCILIACIÓN / APLICACIÓN A FACTURAS PENDIENTES
         # -------------------------------------------------------------
+        #for conc in conciliaciones:
+        #    venta_id = conc.get('venta_id')
+        #    try:
+        #        monto_aplicado = float(conc.get('monto_aplicado', 0) or 0)
+        #    except (TypeError, ValueError):
+        #        monto_aplicado = 0.0
+
+        #    if venta_id and monto_aplicado > 0:
+        #        venta_obj = Venta.query.get(venta_id)
+        #        if venta_obj:
+        #            venta_obj.total_pagado = round((venta_obj.total_pagado or 0) + monto_aplicado, 2)
+#
+        #            saldo_restante = round(venta_obj.total - venta_obj.total_pagado, 2)
+        #            if saldo_restante <= 0:
+        #                venta_obj.estado = 'PAGADA'
+        #            else:
+        #                venta_obj.estado = 'PARCIAL'
+
+        # -------------------------------------------------------------
+        # 2. CONCILIACIÓN / APLICACIÓN A FACTURAS PENDIENTES
+        # -------------------------------------------------------------
         for conc in conciliaciones:
             venta_id = conc.get('venta_id')
-            try:
-                monto_aplicado = float(conc.get('monto_aplicado', 0) or 0)
-            except (TypeError, ValueError):
-                monto_aplicado = 0.0
+            monto_aplicado = float(conc.get('monto_aplicado', 0))
 
             if venta_id and monto_aplicado > 0:
                 venta_obj = Venta.query.get(venta_id)
                 if venta_obj:
                     venta_obj.total_pagado = round((venta_obj.total_pagado or 0) + monto_aplicado, 2)
-
-                    saldo_restante = round(venta_obj.total - venta_obj.total_pagado, 2)
-                    if saldo_restante <= 0:
+                    
+                    saldo_restante = round((venta_obj.total or 0) - venta_obj.total_pagado, 2)
+                    if saldo_restante <= 0.01:
                         venta_obj.estado = 'PAGADA'
+                        venta_obj.esta_pagada = True
                     else:
                         venta_obj.estado = 'PARCIAL'
-
+                        venta_obj.esta_pagada = False
         # -------------------------------------------------------------
         # 3. REGISTRO EN CUENTA CORRIENTE DEL CLIENTE (SIN RECARGO)
         # -------------------------------------------------------------
