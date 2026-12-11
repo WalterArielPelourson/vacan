@@ -3993,9 +3993,20 @@ def cargar_cheque_manual():
 @admin_bp.route('/api/cliente/rapido', methods=['POST'])
 @login_required
 def cliente_nuevo_pos():
-    data = request.get_json()
-    razon_social = data.get('razon_social', '').upper()
-    cuit = data.get('cuit', '')
+    data = request.get_json() or {}
+    razon_social = (data.get('razon_social') or '').strip().upper()
+    cuit = (data.get('cuit') or '').strip()
+    condicion_iva = (data.get('condicion_iva') or 'Consumidor Final').strip()
+
+    condiciones_validas = [
+        "Responsable Inscripto",
+        "Monotributista",
+        "Exento",
+        "Consumidor Final",
+        "No Responsable"
+    ]
+    if condicion_iva not in condiciones_validas:
+        condicion_iva = "Consumidor Final"
 
     if not razon_social or not cuit:
         return jsonify({"status": "error", "message": "Nombre y CUIT son obligatorios"}), 400
@@ -4005,14 +4016,20 @@ def cliente_nuevo_pos():
         return jsonify({"status": "error", "message": f"El CUIT ya existe: {existente.razon_social}"}), 400
 
     try:
-        nuevo = Cliente(razon_social=razon_social, cuit=cuit, activo=True)
+        nuevo = Cliente(
+            razon_social=razon_social,
+            cuit=cuit,
+            condicion_iva=condicion_iva,
+            activo=True
+        )
         db.session.add(nuevo)
         db.session.commit()
         return jsonify({
             "status": "ok", 
             "id": nuevo.id, 
             "razon_social": nuevo.razon_social, 
-            "cuit": nuevo.cuit
+            "cuit": nuevo.cuit,
+            "condicion_iva": nuevo.condicion_iva
         })
     except Exception as e:
         db.session.rollback()

@@ -310,6 +310,16 @@
                     <label class="small fw-bold">CUIT / DNI</label>
                     <input type="text" id="quick_cuit" class="form-control border-dark">
                 </div>
+                <div class="mb-3">
+                    <label class="small fw-bold">Condición frente al IVA</label>
+                    <select id="quick_iva" class="form-select border-dark">
+                        <option value="Consumidor Final" selected>Consumidor Final</option>
+                        <option value="Responsable Inscripto">Responsable Inscripto</option>
+                        <option value="Monotributista">Monotributista</option>
+                        <option value="Exento">Exento</option>
+                        <option value="No Responsable">No Responsable</option>
+                    </select>
+                </div>
                 <button type="button" class="btn btn-dark w-100 fw-bold" onclick="guardarClienteRapido()">
                     GUARDAR Y SELECCIONAR
                 </button>
@@ -385,9 +395,10 @@ function buscarClientes(q) {
             clientes.forEach(c => {
                 lista.innerHTML += `
                     <button type="button" class="list-group-item list-group-item-action small py-2"
-                            onclick="seleccionarClienteParaVenta('${c.id}', '${escaparJS(c.razon_social)}', '${escaparJS(c.cuit)}')">
+                            onclick="seleccionarClienteParaVenta('${c.id}', '${escaparJS(c.razon_social)}', '${escaparJS(c.cuit)}', '${escaparJS(c.condicion_iva || '')}')">
                         <i class="bi bi-person-fill text-pink"></i> ${c.razon_social}
                         <span class="badge bg-light text-dark border ms-2">${c.cuit || ''}</span>
+                        ${c.condicion_iva ? `<span class="badge bg-secondary-subtle text-dark border ms-1">${c.condicion_iva}</span>` : ''}
                     </button>`;
             });
             lista.classList.remove('d-none');
@@ -398,10 +409,13 @@ function buscarClientes(q) {
     }, 300);
 }
 
-function seleccionarClienteParaVenta(id, nombre, cuit) {
+function seleccionarClienteParaVenta(id, nombre, cuit, condicionIva = '') {
     document.getElementById('cliente_id').value = id;
     document.getElementById('disp_nombre').innerText = nombre;
-    document.getElementById('disp_cuit').innerText = cuit ? ("CUIT/DNI: " + cuit) : "";
+    const datosExtra = [];
+    if (cuit) datosExtra.push("CUIT/DNI: " + cuit);
+    if (condicionIva) datosExtra.push(condicionIva);
+    document.getElementById('disp_cuit').innerText = datosExtra.join(" | ");
     document.getElementById('cliente_seleccionado_display').classList.remove('d-none');
     document.getElementById('buscar_cliente_input').parentElement.classList.add('d-none');
     document.getElementById('sugerencias_clientes').classList.add('d-none');
@@ -505,24 +519,30 @@ function cambiarNombre(index, nuevoNombre) {
 }
 
 async function guardarClienteRapido() {
-    const razon = document.getElementById('quick_razon').value;
-    const cuit = document.getElementById('quick_cuit').value;
+    const razon = document.getElementById('quick_razon').value.trim();
+    const cuit = document.getElementById('quick_cuit').value.trim();
+    const condicionIva = document.getElementById('quick_iva').value;
 
     if (!razon || !cuit) return alert("Complete los datos.");
 
     const response = await fetch("/admin/api/cliente/rapido", {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ razon_social: razon, cuit: cuit })
+        body: JSON.stringify({
+            razon_social: razon,
+            cuit: cuit,
+            condicion_iva: condicionIva
+        })
     });
 
     const res = await response.json();
 
     if (response.ok) {
-        seleccionarClienteParaVenta(res.id, res.razon_social, res.cuit);
+        seleccionarClienteParaVenta(res.id, res.razon_social, res.cuit, res.condicion_iva);
         bootstrap.Modal.getInstance(document.getElementById('modalNuevoCliente')).hide();
         document.getElementById('quick_razon').value = "";
         document.getElementById('quick_cuit').value = "";
+        document.getElementById('quick_iva').value = "Consumidor Final";
         alert("Cliente registrado y seleccionado con éxito.");
     } else {
         alert("Error: " + res.message);
@@ -925,7 +945,8 @@ document.addEventListener('DOMContentLoaded', function() {
             seleccionarClienteParaVenta(
                 presoRecuperado.cliente_id,
                 presoRecuperado.cliente_nombre || 'Cliente',
-                presoRecuperado.cuit || ''
+                presoRecuperado.cuit || '',
+                presoRecuperado.condicion_iva || ''
             );
         }
 
